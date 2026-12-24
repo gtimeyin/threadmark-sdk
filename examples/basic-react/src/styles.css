@@ -447,6 +447,28 @@ kbd {
   color: white;
 }
 
+.approval-button.is-changed {
+  background: var(--green);
+  border-radius: 18px;
+  min-height: 60px;
+}
+
+.design-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+  font-size: 14px;
+}
+
+.design-demo p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
 .motion-demo {
   display: flex;
   align-items: center;

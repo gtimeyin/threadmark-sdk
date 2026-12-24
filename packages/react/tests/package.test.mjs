@@ -227,6 +227,7 @@ test("the built package exposes exactly the documented runtime API", async () =>
     "THREADMARK_TARGET_ATTRIBUTE",
     "Threadmark",
     "collectPageReview",
+    "runDesignChecks",
     "createFeedbackPayload",
     "isLocalHostname",
     "isThreadmarkEnabled",

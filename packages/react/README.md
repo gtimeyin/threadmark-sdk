@@ -13,6 +13,7 @@ This package is the capture layer. Everything that involves other people needs a
 | Comment on elements, text, areas, several elements | Yes, but gone on reload | `annotations`, `onFeedbackCreate`, `onFeedbackDelete`, `onFeedbackClear` | Yes |
 | Screenshots, sketches, interaction traces, video, session replay | Captured in the page, handed to you | Store the files | Yes |
 | Tours, Copy as Markdown, keyboard shortcuts, built-in page checks | Yes | — | Yes |
+| Design checks and layout regression tests | Configure `designChecks` | Optional baseline storage | Not yet |
 | Threads, replies, resolve, deep links that last | Only while the page is open | Persist and hydrate the records | Yes |
 | Polls, reactions, @mentions that notify | — | `onPollVote`, `onReactionChange`, `reviewers` | Polls and mentions |
 | Inbox | — | `notifications`, `onNotificationsRead` | Yes |
@@ -305,7 +306,8 @@ In comment mode the Bar shows its grip, then **Tools**, **⋯ More**, **Comments
 - <kbd>R</kbd> **Record an interaction**: up to 15 seconds of clicks and steps while the page stays usable;
 - <kbd>V</kbd> **Record a video**: your tab, voice and camera (when `videoRecording` is on);
 - **Ask a question**: a poll, scale or open question for visitors (with `onSurveyPublish`);
-- **Ask AI to review this page** (with `onAiReview`); and
+- **Design checks** compares rendered elements with project rules and an approved baseline (with `designChecks`).
+- **Ask AI to review this page** (with `onAiReview`).
 - **Build a tour**.
 
 **⋯ More** holds everything else. A dot on it shows when the page is paused or pins are hidden, and an Orange dot when comments need repair:
@@ -342,6 +344,66 @@ The helper returns the corresponding data attribute:
 ```
 
 Use durable, non-sensitive product vocabulary. IDs accept 1–120 letters, numbers, dots, underscores, colons, or hyphens. They should be unique on the rendered page and must not contain user IDs, account data, tokens, or copy that changes frequently. Threadmark intentionally does not capture arbitrary native DOM IDs.
+
+## Design checks and regression testing
+
+Give the SDK the stable IDs and rules for the elements you care about. A reviewer can open **Feedback tools → Design checks**, see the expected and current values, then save a clean result as a baseline. The tool runs locally, without an AI reviewer or automatic comments.
+
+```jsx
+const designChecks = {
+  state: "signed-out",
+  targets: [
+    {
+      id: "checkout-submit-button",
+      label: "Place order",
+      rules: {
+        backgroundColor: "--action-primary",
+        color: "#fff",
+        fontSize: ["14px", "16px"],
+        borderRadius: "6px",
+        padding: "8px 16px",
+      },
+    },
+  ],
+};
+
+<Threadmark projectKey="store" buildId="build-42" designChecks={designChecks} />
+```
+
+**Design system** checks the rendered values against the allowed values for each target. Use 1–100 unique IDs, each with at least one rule. Supply a computed CSS value, a custom property name such as `--action-primary` resolved on that element, or an array of alternatives. For predictable results use hex or RGB colors, pixel or rem lengths and numeric weights. The checker compares rendered values, so a hardcoded value can match a token.
+
+**Regression test** compares all supported styles and the element’s position and size, rounded to CSS pixels. It can flag a change even when both values are allowed. An unavailable or ambiguous target fails the check. A changed result never updates the baseline automatically. **Replace baseline** asks for confirmation, and the sheet checks again before saving.
+
+| Group | Supported rules |
+| --- | --- |
+| Color | `color`, `backgroundColor` |
+| Type | `fontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing` |
+| Spacing and shape | `padding`, `margin`, `gap`, `borderRadius`, `borderWidth` |
+
+The SDK skips form fields, private regions, ignored selectors and its own overlay. Snapshots contain scope, build ID, configured target IDs, computed styles and geometry. They omit screenshots, element text, URL queries and fragments. Use non-sensitive route and state names. Image changes, copy changes that preserve layout and functional behavior need separate tests.
+
+### Saving and automating checks
+
+By default, a baseline lives in the mounted overlay. To keep it across reloads, pass `loadBaseline(scope)` and `saveBaseline(snapshot)` on `designChecks`. A loader alone gives reviewers read-only comparisons. Return `null` when no baseline exists. Reject the promise on storage errors. The [React example](../../examples/basic-react/src/App.jsx) stores each view in local storage.
+
+Compare the same project, origin, route, state, target IDs, viewport dimensions, pixel ratio and preferred color scheme. The build ID may change. Set `state` for app themes, open menus or variants, and use consistent fonts, data and browser settings. For shared baselines, the host should authorize reads and replacements and handle concurrent updates.
+
+Browser tests can call the exported `runDesignChecks` after the page settles. The helper only reads a baseline. Require a successful comparison explicitly so a missing or incompatible baseline cannot pass a regression test.
+
+```js
+import { runDesignChecks } from "threadmark-react";
+
+const report = await runDesignChecks({
+  ...designChecks,
+  projectKey: "store",
+  loadBaseline: scope => loadApprovedSnapshot(scope),
+});
+expect(report.violations).toEqual([]);
+expect(report.comparison).toBe("compared");
+expect(report.changes).toEqual([]);
+```
+
+Use `report.snapshot` for an explicit approval flow. Each finding identifies a target, property, expected value and actual value.
 
 ## Product tours (experimental)
 
@@ -851,6 +913,7 @@ export function ReviewLayer({
 | `onLeaveProject` | `() => void \| Promise<void>` | Adds Leave project to Your settings; it asks once first. |
 | `onSignOut` | `() => void` | Adds Sign out to the You menu. |
 | `onAiReview` | `({ route, focus, page, signal, report }) => Promise<{ findings, summary?, checked? }>` | Adds **Ask AI to review this page**. Findings stay drafts until someone keeps or dismisses each one. |
+| `designChecks` | `ThreadmarkDesignChecks` | Adds [Design checks](#design-checks-and-regression-testing) with target rules, an optional UI state and optional baseline callbacks. |
 | `onAskAi` | `({ element, label, route, question, history }) => Promise<…>` | Adds **Ask AI** (⌘K) to the composer for one element. Nothing posts until someone chooses to. |
 | `onAiDismiss` | `(finding, reason) => void` | Hears why an AI finding was dismissed. |
 | `onPageReview`, `onPageReviewDismiss` | see `index.d.ts` | A hosted page review (Review this page) whose suggestions are kept one by one. |

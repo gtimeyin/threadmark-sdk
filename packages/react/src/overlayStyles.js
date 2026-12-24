@@ -799,6 +799,8 @@ export const overlayStyles = `
 
   .tm-toolbar-menu {
     position: absolute;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     z-index: 2;
     right: 0;
     bottom: calc(100% + 10px);

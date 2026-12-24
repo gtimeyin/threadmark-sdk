@@ -13,3 +13,4 @@ export {
 } from "./core.js";
 
 export { collectPageReview } from "./pageReview.js";
+export { runDesignChecks } from "./designChecks.js";

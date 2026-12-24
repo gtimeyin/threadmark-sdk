@@ -16,7 +16,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## @solar-icons/react 2.3.3
 
-Threadmark uses Solar Linear for its functional interface icons. `@solar-icons/react` remains an external runtime dependency.
+Threadmark generates its interface icon components from Solar Linear, Bold and Bold Duotone at development time. The package includes the artwork it uses.
 
 MIT License
 
@@ -30,7 +30,7 @@ The Software may include icons that are licensed under the Creative Commons Attr
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Solar Icons Set by [480 Design](https://www.figma.com/community/file/1166831539721848736), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Threadmark uses the original Linear artwork through the Solar React package, with sizing and color adapted to the interface.
+Solar Icons Set by [480 Design](https://www.figma.com/community/file/1166831539721848736), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Threadmark adapts sizing, stroke widths, colour and component names to the interface. Duotone uses Solar Bold Duotone.
 
 ## Geist, Geist Mono and Bricolage Grotesque
 

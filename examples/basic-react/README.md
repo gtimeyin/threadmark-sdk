@@ -41,6 +41,14 @@ The compact toolbar can be dragged by its grip. Its feedback tools menu holds Co
 
 Added annotations remain as numbered markers after reload. Click a marker to reopen its discussion, edit the original comment, reply, or choose the visible delete action. Deletion first replaces the normal actions with an impact summary and final confirmation, then updates the consumer-owned IndexedDB store. Approved selected screenshot-area Blobs and exact text ranges restore through the SDK's controlled `annotations` prop. Reopened annotations offer **Copy link**, which adds the saved feedback ID to the URL and opens that exact comment after reload. Sensitive and ignored regions are masked before editing, unmarked PII is not detected automatically, and only callback-approved evidence is persisted by this example.
 
+## Try design checks
+
+1. Open **Feedback tools → Design checks**. The example checks seven rules on the page heading, Explore link, card title and Approve release button.
+2. Choose **Save baseline**. The example stores the measurements in this browser for the current view.
+3. Close the sheet, exit comment mode and select **Preview changed button** below the target cards. Reopen **Design checks** at the same window size.
+4. The color and corner radius break the design rules. The regression test also catches the button growing from 48px to 60px.
+5. Exit review, select **Restore original button** and run the checks again. All rules should pass and the layout should match the saved baseline.
+
 ## Agent review example
 
 Open `/?agent-demo=1`, then **Review page → Ask Threadmark → Review this page**. Optional samples contain intentional heading, small-text and unnamed-control issues. This example uses local rules and IndexedDB, sending nothing to Cloud or a model provider. Generated discussions support normal replies and resolution.

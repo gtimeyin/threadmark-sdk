@@ -45,6 +45,7 @@ import { AiIcon, EditIcon, HideIcon, InboxIcon, ShareIcon, InfoIcon, NextStepsIc
 import { ShortcutSheet } from "./surfaces/ShortcutSheet.jsx";
 import { FaceSheet, LeaveSheet, YouMenu, YouSheet } from "./surfaces/YouSheet.jsx";
 import { AiPageReview, AskAiCard } from "./surfaces/AiReview.jsx";
+import { PageReviewIcon } from "./icons.jsx";
 import { pageBrightness } from "./barPrefs.js";
 import { SurveyList, SurveyResultsView } from "./surfaces/SurveyResults.jsx";
 import { Avatar, EmptyState, Key } from "./ui/primitives.jsx";
@@ -80,6 +81,7 @@ function deferred(loader, name) {
     return <Suspense fallback={null}><Component {...props} /></Suspense>;
   };
 }
+const DesignChecks = deferred(() => import("./surfaces/DesignChecks.jsx"), "DesignChecks");
 const loadVideo = () => import('./videoFeatures.jsx');
 const BlurPicker = deferred(loadVideo, 'BlurPicker');
 const CameraBubble = deferred(loadVideo, 'CameraBubble');
@@ -231,85 +233,6 @@ function targetName(target) {
   if (target?.kind === "screenshot") return "Screenshot area";
   if (target?.kind === "text") return `“${quoteExcerpt(target.selectedText || target.visibleText || "Selected text")}”`;
   return target?.accessibleName || target?.visibleText || target?.tagName || "Element";
-}
-
-function createScreenshotTargetDescriptor(rect, { route = "/", windowRef = window } = {}) {
-  const width = Math.max(1, windowRef.innerWidth);
-  const height = Math.max(1, windowRef.innerHeight);
-  const bounds = {
-    x: Math.round(rect.left),
-    y: Math.round(rect.top),
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
-  };
-  return {
-    kind: "screenshot",
-    tagName: "html",
-    role: "img",
-    accessibleName: "Selected screenshot area",
-    visibleText: "",
-    bounds,
-    viewportBounds: bounds,
-    pageBounds: {
-      ...bounds,
-      x: Math.round(rect.left + windowRef.scrollX),
-      y: Math.round(rect.top + windowRef.scrollY),
-    },
-    normalizedBounds: {
-      x: rect.left / width,
-      y: rect.top / height,
-      width: rect.width / width,
-      height: rect.height / height,
-    },
-    viewport: {
-      width,
-      height,
-      scrollX: Math.round(windowRef.scrollX),
-      scrollY: Math.round(windowRef.scrollY),
-      devicePixelRatio: Number(windowRef.devicePixelRatio) || 1,
-      visualScale: Number(windowRef.visualViewport?.scale) || 1,
-    },
-    locatorCandidates: { stableId: null, id: null, domPath: "" },
-    route,
-    capturedAt: new Date().toISOString(),
-  };
-}
-
-function createInteractionPageTarget({ route = "/", windowRef = window } = {}) {
-  const width = Math.max(1, windowRef.innerWidth);
-  const height = Math.max(1, windowRef.innerHeight);
-  return {
-    tagName: "html",
-    role: "document",
-    accessibleName: "Page interaction",
-    visibleText: "",
-    bounds: { x: 0, y: 0, width, height },
-    viewportBounds: { x: 0, y: 0, width, height },
-    pageBounds: {
-      x: Math.round(windowRef.scrollX),
-      y: Math.round(windowRef.scrollY),
-      width,
-      height,
-    },
-    normalizedBounds: { x: 0, y: 0, width: 1, height: 1 },
-    viewport: {
-      width,
-      height,
-      scrollX: Math.round(windowRef.scrollX),
-      scrollY: Math.round(windowRef.scrollY),
-      devicePixelRatio: Number(windowRef.devicePixelRatio) || 1,
-      visualScale: Number(windowRef.visualViewport?.scale) || 1,
-    },
-    locatorCandidates: { stableId: null, id: null, domPath: "html" },
-    route,
-    capturedAt: new Date().toISOString(),
-  };
-}
-
-function interactionTargetKey(target) {
-  return target?.locatorCandidates?.stableId
-    || target?.locatorCandidates?.domPath
-    || [target?.tagName, target?.role, target?.accessibleName].join(":");
 }
 
 function interactionEventLabel(event, targets = []) {
@@ -1075,6 +998,22 @@ function GripIcon() {
 function ToolbarMenu({ id, label, below, triggerRef, onClose, children }) {
   const menuRef = useRef(null);
   const items = () => [...(menuRef.current?.querySelectorAll('[role^="menuitem"]:not(:disabled)') || [])];
+
+  // The optional tools can make the menu taller than a short window. Keep every
+  // entry reachable, including when the bar is docked against the left edge.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const fit = () => {
+      const bar = menu.offsetParent?.getBoundingClientRect();
+      if (!bar) return;
+      const room = below ? window.innerHeight - bar.bottom : bar.top;
+      menu.style.maxHeight = Math.max(0, room - 22) + "px";
+      menu.style.right = Math.min(0, bar.right - menu.offsetWidth - 12) + "px";
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [below]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -2102,6 +2041,7 @@ function Overlay({
   onResendInvite,
   onAiReview,
   onStartHostedReview,
+  designChecks,
   onAskAi,
   onAiDismiss,
   onPostAiComment,
@@ -2274,6 +2214,9 @@ function Overlay({
   const hasYouMenu = Boolean(canEditYou || onSignOut);
   const [shareOpen, setShareOpen] = useState(false);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const [checksOpen, setChecksOpen] = useState(false);
+  const designBaseline = useRef(null);
+  useEffect(() => { if (mode !== "picking" || !designChecks) setChecksOpen(false); }, [mode, designChecks]);
   const [askAiElement, setAskAiElement] = useState(null);
   // Phones: the composer and thread are bottom sheets, so keep what they're about in view above them (35b-c).
   const sheetSubject = lastSelection?.element || editingAnnotation?.runtime?.elements?.[0] || null;
@@ -2706,6 +2649,11 @@ function Overlay({
                     icon={<SurveyIcon {...iconProps} />} label="Ask a question" description="A choice, a scale or a written answer from people on this page"
                     onClick={runToolbarItem(() => setSurveyBuilderOpen(true))} />
                 )}
+                {designChecks && (
+                  <ToolbarMenuItem role="menuitemradio" aria-checked="false"
+                    icon={<PageReviewIcon {...iconProps} />} label="Design checks" description="Check design rules and test for regressions"
+                    onClick={runToolbarItem(() => setChecksOpen(true))} />
+                )}
                 {onStartHostedReview && (
                   <ToolbarMenuItem role="menuitemradio" aria-checked="false"
                     icon={<AiIcon {...iconProps} />} label="Review this page" description="AI suggests comments for you to review"
@@ -2812,6 +2760,12 @@ function Overlay({
           onClose={() => setShareOpen(false)} />
       )}
 
+      {designChecks && checksOpen && mode === "picking" && (
+        <DesignChecks key={JSON.stringify([projectKey, aiRoute, aiBuildId, designChecks.state, designChecks.targets, aiIgnoredSelectors])}
+          config={designChecks} projectKey={projectKey} route={aiRoute} buildId={aiBuildId}
+          ignoredSelectors={aiIgnoredSelectors} memory={designBaseline}
+          onClose={() => { setChecksOpen(false); toolsTriggerRef.current?.focus(); }} />
+      )}
       {onAiReview && onPostAiComment && (
         <AiPageReview open={aiReviewOpen} onOpenChange={setAiReviewOpen} route={aiRoute} buildId={aiBuildId}
           ignoredSelectors={aiIgnoredSelectors} onAiReview={onAiReview} onAiDismiss={onAiDismiss}
@@ -3410,9 +3364,14 @@ function Overlay({
                       /* A poll is something you attach to a comment, like a screenshot. */
                       <button type="button" className={`tm-composer__tool${askKind === "poll" ? " is-active" : ""}`} aria-label="Add a poll"
                         aria-pressed={askKind === "poll"} title={askKind === "poll" ? "Remove poll" : "Add a poll"} disabled={submitting}
-                        onClick={() => {
+                        onClick={(event) => {
+                          const root = event.currentTarget.getRootNode();
+                          const previousFocus = root.activeElement;
                           onAskKindChange(askKind === "poll" ? "comment" : "poll");
-                          if (askKind !== "poll") requestAnimationFrame(() => popoverRef.current?.querySelector(comment.trim() ? '[aria-label="Answer 1"]' : "#tm-comment")?.focus());
+                          if (askKind !== "poll") requestAnimationFrame(() => {
+                            if (root.activeElement !== previousFocus) return;
+                            popoverRef.current?.querySelector(comment.trim() ? '[aria-label="Answer 1"]' : "#tm-comment")?.focus();
+                          });
                         }}>
                         <PollIcon {...iconProps} />
                       </button>
@@ -3499,10 +3458,4 @@ function Overlay({
   );
 }
 
-
-export {
-  Overlay,
-  createInteractionPageTarget,
-  createScreenshotTargetDescriptor,
-  interactionTargetKey,
-};
+export { Overlay };

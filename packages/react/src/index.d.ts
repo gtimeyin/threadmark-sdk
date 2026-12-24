@@ -594,7 +594,50 @@ export interface ThreadmarkAiPageReview {
   error?: string | null;
   findings: ThreadmarkPageReviewFinding[];
 }
+export type ThreadmarkDesignProperty = "color" | "backgroundColor" | "fontFamily" | "fontSize" |
+  "fontWeight" | "lineHeight" | "letterSpacing" | "padding" | "margin" | "gap" | "borderRadius" | "borderWidth";
+export interface ThreadmarkDesignScope {
+  projectKey: string; origin: string; route: string; state: string;
+  width: number; height: number; pixelRatio: number; scheme: "light" | "dark";
+}
+export interface ThreadmarkDesignSnapshot {
+  version: 1;
+  scope: ThreadmarkDesignScope;
+  buildId: string;
+  targets: Array<{
+    id: string;
+    values: (Record<ThreadmarkDesignProperty, string> & Record<"left" | "top" | "width" | "height", number>) | null;
+  }>;
+}
+export interface ThreadmarkDesignChecks {
+  state?: string;
+  targets: ReadonlyArray<{
+    /** Unique data-threadmark-id on the reviewed page. */
+    id: string;
+    label?: string;
+    rules: Partial<Record<ThreadmarkDesignProperty, string | readonly string[]>>;
+  }>;
+  loadBaseline?: (scope: ThreadmarkDesignScope) => ThreadmarkDesignSnapshot | null | Promise<ThreadmarkDesignSnapshot | null>;
+  saveBaseline?: (snapshot: ThreadmarkDesignSnapshot) => void | Promise<void>;
+}
+export interface ThreadmarkDesignFinding {
+  id: string; property: string; expected: string; actual: string;
+}
+export interface ThreadmarkDesignReport {
+  snapshot: ThreadmarkDesignSnapshot;
+  checked: number;
+  violations: ThreadmarkDesignFinding[];
+  comparison: "none" | "incompatible" | "compared";
+  changes: ThreadmarkDesignFinding[];
+  baselineBuildId: string;
+}
+export declare function runDesignChecks(options: ThreadmarkDesignChecks & {
+  projectKey: string; route?: string; buildId?: string; documentRef?: Document; ignoredSelectors?: string[];
+}): Promise<ThreadmarkDesignReport>;
+
 export interface ThreadmarkProps {
+  /** Add Design checks to the tools menu. Omit both callbacks for a temporary in-memory baseline. */
+  designChecks?: ThreadmarkDesignChecks;
   /**
    * @deprecated Retired in beta.15 and ignored (a console warning says so): it posted AI comments with no person
    * choosing them. Use `onAiReview`, where people keep or dismiss each suggestion.

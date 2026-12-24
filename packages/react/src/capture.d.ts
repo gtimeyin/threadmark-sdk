@@ -7,6 +7,42 @@ import type {
 } from "./index.js";
 
 export { createFeedbackPayload } from "./index.js";
+/** Shared by the public-page renderer before painting any browser pixels. */
+export declare const CAPTURE_PRIVATE_SELECTOR: string;
+export declare function scrubReplayText(value: string): string;
+
+/** Experimental one-shot capture. The caller owns preview, consent and storage. */
+export declare function captureVersion(options: {
+  kind: "page" | "component" | "section";
+  target?: Element;
+  region?: { left: number; top: number; width: number; height: number };
+  hiddenElements?: Element[];
+  /** Include local presentation metrics for unique visible data-threadmark-id targets. */
+  measure?: boolean;
+  /** Include identifiers in saved pages and opt-in measurements. Supply {} for explicit markers only. */
+  componentLibrary?: {
+    revision?: number | null;
+    components?: readonly { name: string; variant: string; className: string }[];
+  };
+  documentRef?: Document;
+  ignoredSelectors?: string[];
+  signal?: AbortSignal;
+}): Promise<{
+  kind: "page" | "component" | "section";
+  width: number;
+  height: number;
+  viewport: { width: number; height: number };
+  file: Blob;
+  thumbnail: Blob;
+  measurements?: {
+    scheme: "dark" | "light";
+    pixelRatio: number;
+    targets: {id: string; values: Record<string, string | number>;
+      /** Clipped left, top, right and bottom in 1/10000 of the saved copy. */
+      rect?: [number, number, number, number];
+      component?: {name: string; variant: string; conflict: boolean}}[];
+  };
+}>;
 
 export interface ReplayEvent {
   type: number;

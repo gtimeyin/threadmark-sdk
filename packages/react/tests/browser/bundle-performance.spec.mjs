@@ -30,7 +30,7 @@ async function consumerBuild(baseline) {
 test.beforeAll(async () => { current = await consumerBuild(false); previous = await consumerBuild(true); });
 test('optional UI, fonts and styles stay out of the initial consumer graph', async () => {
   const modules = [...current.initial].flatMap(name => Object.keys(current.chunks.get(name).modules));
-  for (const feature of ['fonts.js', 'VideoFeedback.jsx', 'videoStyles.js', 'TourPanel.jsx', 'tours/ThreadmarkTours.jsx', 'ReplayPlayer.jsx']) {
+  for (const feature of ['ThreadmarkOverlay.jsx', 'fonts.js', 'VideoFeedback.jsx', 'videoStyles.js', 'TourPanel.jsx', 'tours/ThreadmarkTours.jsx', 'ReplayPlayer.jsx']) {
     expect(modules.some(id => id.endsWith(`/src/${feature}`)), feature).toBe(false);
   }
   expect(current.gzip).toBeLessThan(previous.gzip * .8);

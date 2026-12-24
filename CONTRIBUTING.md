@@ -28,9 +28,14 @@ Useful commands:
 npm run dev                # Run the product prototype and /about page
 npm run build:sdk          # Build threadmark-react
 npm run test:sdk           # Run package, unit, and browser tests
+npm run test:design        # Check the design tools, UI tokens and visual baselines
 npm run build:example      # Build the consumer integration example
 npm run test:sites         # Verify the static hosting worker
 ```
+
+The design tests also run in `npm run verify`. They exercise the real review overlay in Chromium, compare the icon-only bar with desktop and phone PNGs, and check rendered color, type, spacing, shape, keyboard focus and layout. The fixtures introduce deliberate style and geometry changes to verify detection and recovery.
+
+For an intentional toolbar change, inspect the expected, actual and diff images under `packages/react/tests/test-results`. Run `npm run test:design -- --update-snapshots=changed` only after review. Include the changed PNGs from `packages/react/tests/browser/design-checks.spec.mjs-snapshots` with the UI change and rerun the tests without the update flag.
 
 ## Repository structure
 

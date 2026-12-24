@@ -32,6 +32,17 @@ function TourButton() {
 const IGNORED_SELECTORS = [".analytics-internal", ".event-log"];
 const MAX_LOG_ENTRIES = 6;
 const PROJECT_KEY = "pk_threadmark_basic_react";
+const baselineKey = scope => "parcel:design:" + JSON.stringify(scope);
+const DESIGN_CHECKS = {
+  targets: [
+    { id: "release-hero-heading", label: "Page heading", rules: { fontWeight: "500", color: "--ink" } },
+    { id: "explore-targets", label: "Explore link", rules: { backgroundColor: "--green", padding: "0px 18px" } },
+    { id: "release-card-title", label: "Card title", rules: { fontSize: "29px" } },
+    { id: "approve-release-button", label: "Approve release", rules: { backgroundColor: "--coral", borderRadius: "10px" } },
+  ],
+  loadBaseline: scope => JSON.parse(localStorage.getItem(baselineKey(scope))),
+  saveBaseline: snapshot => localStorage.setItem(baselineKey(snapshot.scope), JSON.stringify(snapshot)),
+};
 // What a transcription service might send back for a video. Built from the recorded steps and moments here;
 // a real host would write it from the audio and frames.
 function exampleVideoNotes(feedback) {
@@ -179,6 +190,7 @@ export function App() {
   const [ctaActivations, setCtaActivations] = useState(0);
   const [ignoredActivations, setIgnoredActivations] = useState(0);
   const [activeBuildId, setActiveBuildId] = useState(CURRENT_BUILD_ID);
+  const [previewChanges, setPreviewChanges] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -328,6 +340,7 @@ export function App() {
     <>
       <Threadmark
         projectKey={PROJECT_KEY}
+        designChecks={DESIGN_CHECKS}
         reviewer={me}
         faces={EXAMPLE_FACES}
         projectName="Parcel"
@@ -440,7 +453,7 @@ export function App() {
               Click an element, highlight exact copy, or drag across the page to create one annotation.
             </p>
             <div className="hero__actions">
-              <a className="primary-link" href="#review-targets">Explore targets</a>
+              <a className="primary-link" href="#review-targets" {...threadmarkTarget("explore-targets")}>Explore targets</a>
               <span>Shortcut: <kbd>⌘/Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd></span>
             </div>
           </div>
@@ -500,7 +513,7 @@ export function App() {
               <p>Select the control without firing it, then explain the change in plain language.</p>
               <button
                 type="button"
-                className="approval-button"
+                className={previewChanges ? "approval-button is-changed" : "approval-button"}
                 {...threadmarkTarget("approve-release-button")}
                 onClick={() => setCtaActivations((count) => count + 1)}
               >
@@ -512,6 +525,16 @@ export function App() {
               </div>
               <code>approve-release-button</code>
             </article>
+          </div>
+
+          <div className="design-demo">
+            <div>
+              <strong>Test a design change</strong>
+              <p>Save a baseline in Feedback tools → Design checks. Exit review, change the button, then check again.</p>
+            </div>
+            <button type="button" className="tour-button" onClick={() => setPreviewChanges(value => !value)}>
+              {previewChanges ? "Restore original button" : "Preview changed button"}
+            </button>
           </div>
 
           <div className="capture-guide" aria-label="Annotation gesture guide">

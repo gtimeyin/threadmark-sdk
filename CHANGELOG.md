@@ -4,6 +4,10 @@ All notable changes to Threadmark are documented here. The project follows [Sema
 
 ## [Unreleased]
 
+- Add opt-in **Design checks** and the `runDesignChecks` browser helper. Reviewers can compare named elements with design rules and an approved layout and style baseline.
+- Add `npm run test:design` for the review workflow, rendered brand styles and desktop and phone toolbar screenshots.
+- Keep focus in the selected poll answer when a reviewer starts typing immediately after opening a poll.
+
 ## [0.1.0-beta.15] — not yet published
 
 The review overlay is rebuilt on the November brand, and gains surveys, an Inbox, sharing, AI review, a link to your dashboard, and layouts for phones and tablets. This release also carries the SDK changes from the unpublished beta.14.

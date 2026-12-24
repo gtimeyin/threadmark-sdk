@@ -66,15 +66,18 @@ test("a new comment carries a removable, privacy-safe playback with console, net
   await page.locator("#rich-editor").click();
   await page.keyboard.type("EDITABLE_REPLAY_SECRET");
   await page.locator("#secondary-target").click();
-  await page.evaluate(async () => {
+  // Four digits alone also occur in event timestamps. Use a distinct numeric
+  // query value and check the URL inside the recording as well as the summary.
+  const cardQuery = "4242941703";
+  await page.evaluate(async (card) => {
     console.error("Checkout total is undefined", { cart: 3 });
     console.warn("Authorization: Bearer CONSOLE_REPLAY_SECRET", { password: "OBJECT_REPLAY_SECRET" });
     const link = document.createElement("a");
     link.href = "/account?token=ATTRIBUTE_REPLAY_SECRET#ATTRIBUTE_FRAGMENT_SECRET";
     link.textContent = "Account";
     document.body.append(link);
-    await fetch("/api/checkout?card=4242", { method: "POST" });
-  });
+    await fetch("/api/checkout?card=" + card, { method: "POST" });
+  }, cardQuery);
   await page.waitForTimeout(600);
 
   await page.locator(".tm-launcher").click();
@@ -119,13 +122,21 @@ test("a new comment carries a removable, privacy-safe playback with console, net
   const replayEvidence = saved.evidence.find((item) => item.kind === "replay");
   expect(replayEvidence).toMatchObject({ mimeType: "application/gzip", source: "rrweb" });
   expect(saved.replay.evidenceId).toBe(replayEvidence.id);
-  expect(JSON.stringify(saved)).not.toContain("4242");
+  expect(JSON.stringify(saved)).not.toContain(cardQuery);
 
-  const stored = await page.evaluate(async (id) => {
+  const stored = await page.evaluate(async ({ id, card }) => {
     const item = window.__threadmarkFeedbackContexts.at(-1).evidence.find((entry) => entry.id === id);
     const text = await new Response(item.blob.stream().pipeThrough(new DecompressionStream("gzip"))).text();
-    return { size: item.blob.size, type: item.blob.type, leaksTypedText: text.includes("private launch plan"), leaksCard: text.includes("4242"), leaksSecrets: /EDITABLE_REPLAY_SECRET|URL_REPLAY_SECRET|FRAGMENT_REPLAY_SECRET|CONSOLE_REPLAY_SECRET|OBJECT_REPLAY_SECRET|ATTRIBUTE_REPLAY_SECRET|ATTRIBUTE_FRAGMENT_SECRET/.test(text), events: JSON.parse(text).length };
-  }, replayEvidence.id);
+    const events = JSON.parse(text);
+    return {
+      size: item.blob.size, type: item.blob.type, events: events.length,
+      checkout: events.find(event => event.data?.tag === "threadmark.network")?.data.payload.url,
+      leaksTypedText: text.includes("private launch plan"),
+      leaksCard: text.includes(card),
+      leaksSecrets: /EDITABLE_REPLAY_SECRET|URL_REPLAY_SECRET|FRAGMENT_REPLAY_SECRET|CONSOLE_REPLAY_SECRET|OBJECT_REPLAY_SECRET|ATTRIBUTE_REPLAY_SECRET|ATTRIBUTE_FRAGMENT_SECRET/.test(text),
+    };
+  }, { id: replayEvidence.id, card: cardQuery });
+  expect(stored.checkout).toMatch(/\/api\/checkout\?card=…$/);
   expect(stored).toMatchObject({ size: replayEvidence.byteSize, type: "application/gzip", leaksTypedText: false, leaksCard: false, leaksSecrets: false });
   expect(stored.events).toBeGreaterThan(5);
 

@@ -31,11 +31,10 @@ import {
   normalizeDrawRect,
 } from "./snapshot.js";
 import {
-  Overlay,
   createInteractionPageTarget,
   createScreenshotTargetDescriptor,
   interactionTargetKey,
-} from "./ThreadmarkOverlay.jsx";
+} from "./captureTargets.js";
 import {
   createRestorationContext,
   suggestChangedTarget,
@@ -542,6 +541,7 @@ export function Threadmark({
   onFeedbackDelete,
   onFeedbackClear,
   onPageReviewRequested,
+  designChecks,
   onPageReview,
   onPageReviewDismiss,
   onPageVersionSelect,
@@ -576,7 +576,8 @@ export function Threadmark({
   onConnectAi,
   onError,
 }) {
-  const [portalRoot, setPortalRoot] = useState(null);
+  const [review, setReview] = useState(null);
+  const portalRoot = review?.root;
   const [shadowHost, setShadowHost] = useState(null);
   const [mode, setMode] = useState("idle");
   // Tour mode: drafts start as copies of the `tours` prop and stay here until saved.
@@ -872,7 +873,7 @@ export function Threadmark({
       captureControllerRef.current?.abort();
       revokePreview(regionRef.current);
       revokePreview(screenshotRef.current);
-      setPortalRoot(null);
+      setReview(null);
       setShadowHost(null);
       setMode("idle");
       setHoverElement(null);
@@ -1011,15 +1012,22 @@ export function Threadmark({
     setSubmitting(false);
     setComposingScreenshot(false);
     setShadowHost(host);
-    setPortalRoot(root);
-    setObservedLocation(window.location.href);
-    emitStatus("ready");
-    if (!readyEmittedRef.current) {
-      readyEmittedRef.current = true;
-      safeCall(callbacks.onReady);
-    }
+    // Only eligible hosts load the review interface. Ignore stale loads after a remount.
+    let active = true;
+    import("./ThreadmarkOverlay.jsx").then(({ Overlay }) => {
+      if (!active) return;
+      setObservedLocation(window.location.href);
+      setReview({ root, Overlay });
+    }, () => {
+      if (!active) return;
+      host.remove();
+      clearMountState();
+      emitStatus("error");
+      safeCall(callbacks.onError, { code: "overlay_load_failed", message: "Threadmark could not load the review interface." });
+    });
 
     return () => {
+      active = false;
       submitGenerationRef.current += 1;
       markupGenerationRef.current += 1;
       clearTimeout(noticeTimerRef.current);
@@ -1046,6 +1054,16 @@ export function Threadmark({
     callbacks.onOpenChange,
     callbacks.onReady,
   ]);
+
+  // Consumers may interact with the launcher as soon as onReady runs.
+  useEffect(() => {
+    if (!portalRoot?.isConnected) return;
+    emitStatus("ready");
+    if (!readyEmittedRef.current) {
+      readyEmittedRef.current = true;
+      safeCall(callbacks.onReady);
+    }
+  }, [portalRoot, emitStatus, safeCall, callbacks.onReady]);
 
   // Always-on replay: record in memory while Threadmark is mounted, so a comment can carry what led to it.
   useEffect(() => {
@@ -2583,6 +2601,7 @@ export function Threadmark({
     const onKeyDown = (event) => {
       const action = shortcutAction(event);
       if (!action) return;
+      if (portalRoot.querySelector(".tm-checks")) return;
       // A running video belongs to the reviewer's walkthrough: host keys pass through, and only the
       // recorder controls can stop or discard it.
       if (mode === "video-recording") return;
@@ -3441,6 +3460,8 @@ export function Threadmark({
   useEffect(() => {
     if (mode !== "picking" || !portalRoot) return undefined;
     const frame = requestAnimationFrame(() => {
+      // Tools can enter picking mode and open a menu in the same render.
+      if (portalRoot.querySelector(".tm-toolbar-menu, .tm-checks")) return;
       portalRoot.querySelector(".tm-drag-handle")?.focus();
     });
     return () => cancelAnimationFrame(frame);
@@ -4134,6 +4155,7 @@ export function Threadmark({
   }, [onPageReviewRequested]);
 
   if (!portalRoot) return null;
+  const { Overlay } = review;
 
   const openListedAnnotation = (id) => {
     const record = projectAnnotations.find((item) => item.id === id);
@@ -4430,6 +4452,7 @@ export function Threadmark({
       onVote={votePoll}
       onReactionChange={callbacks.onReactionChange.current ? changeReaction : undefined}
       dashboardUrl={safeDashboardUrl(dashboardUrl)}
+      designChecks={designChecks}
       onStartHostedReview={onPageReview ? () => setHostedReviewOpen(true) : undefined}
       onAiReview={onAiReview}
       onAskAi={onAskAi}

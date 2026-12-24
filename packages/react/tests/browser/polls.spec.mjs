@@ -212,6 +212,24 @@ test("reviewers ask people a survey question in three steps; problems are named 
   expect(pageErrors).toEqual([]);
 });
 
+test("opening a poll preserves focus when a reviewer has already moved to the first answer", async ({ page }) => {
+  await mountFixture(page, "?polls=1");
+  await page.locator(".tm-launcher").click();
+  await page.locator("#secondary-target").click();
+  await page.getByRole("button", { name: "Add a poll" }).evaluate(async button => {
+    const root = button.getRootNode();
+    button.focus();
+    button.click();
+    // React adds the inputs before the next frame, when the composer usually focuses the question.
+    await Promise.resolve();
+    root.querySelector('[aria-label="Answer 1"]').focus();
+    await new Promise(requestAnimationFrame);
+  });
+  await page.keyboard.type("Search");
+  await expect(page.getByLabel("Answer 1", { exact: true })).toHaveValue("Search");
+  await expect(page.locator("#tm-comment")).toHaveValue("");
+});
+
 test("with Pick any, quick picks on a slow host keep each other instead of the last one winning", async ({ page }) => {
   const pageErrors = await mountFixture(page, "?polls=slow");
   await page.locator(".tm-launcher").click();
