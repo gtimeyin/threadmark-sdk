@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Components</title>
+<script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";</script>
+<link rel="stylesheet" href="look.css">
+<style>
+@font-face{font-family:"Threadmark Mono";src:url(geist-mono-400.woff2)}
+body{margin:0;height:100vh}.body{display:grid;grid-template-columns:248px minmax(0,1fr) 296px;min-height:0}
+.list{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding-top:20px}
+.names{flex:1;overflow:auto;padding:4px 12px 16px 22px}.names button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:34px;align-items:center;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left}
+.names button:hover{background:var(--hover)}.names [aria-current=true]{background:var(--on);color:var(--link);font-weight:600}.names span:last-child{color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+.names .head{font-size:13px;font-weight:600;margin-top:10px;justify-content:flex-start}.head span:last-child{margin-left:auto}.head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.head::before{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 1px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .12s}.head[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}.names [role=group] button{padding-left:20px}.names .part.part{padding-left:34px}.names p{padding:0 10px}
+.sort{display:grid;gap:8px;padding:0 16px 8px 32px}.sort label{display:grid;gap:4px;color:var(--muted);font-size:13px;white-space:nowrap}.sort select{min-width:0;text-overflow:ellipsis;color:var(--ink)}
+.pick i{font-style:normal;font-weight:400;opacity:.75;margin-left:5px;font-variant-numeric:tabular-nums}
+.stage{position:relative;flex:1;min-height:200px;margin:0 24px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}.stage iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;transform-origin:0 0}.bar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;padding:0 24px 10px}
+.problem{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;padding:32px;background:var(--sunk)}.problem p{margin:0;max-width:460px;color:var(--muted);overflow-wrap:anywhere}
+.foot{padding:14px 24px 20px;display:grid;gap:12px}.code{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 10px 10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);max-height:112px;overflow:auto}.code pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+aside section+section{margin-top:28px}.row{margin-bottom:16px}.row>label,.row>.name{display:block;margin-bottom:5px;font-weight:500;font-size:13px}.flag{display:flex;align-items:center;justify-content:space-between;min-height:32px;font-size:13px;font-weight:500}.flag input{width:18px;height:18px;accent-color:var(--link)}
+.ex{display:block;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left}.ex:hover b{color:var(--link)}.ex b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1000px){.app{height:auto}.body{grid-template-columns:216px minmax(0,1fr)}.list{max-height:760px}aside{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.stage{min-height:340px}}
+@media(max-width:640px){.body{grid-template-columns:minmax(0,1fr)}.list{border-right:0;padding-top:14px}.sort{padding:0 18px 8px}.names{max-height:200px;padding:4px 8px}.stage{margin:0 18px}.bar,.foot{padding-left:18px;padding-right:18px}aside{padding:20px 18px}}
+</style>
+</head>
+<body>
+<div class="app"><nav class="tabs" id="tabs" aria-label="Design system"></nav><div class="body">
+<nav class="list" aria-label="Components"><div class="sort"><select id="library" class="field" aria-label="Library"></select><input id="find" class="field" type="search" aria-label="Find a component" placeholder="Find a component"><label id="sortBox"><span>Group by</span><select id="sort" class="field"></select></label><small class="muted" id="project" role="status"></small></div><div class="names" id="names"></div></nav>
+<main><header><div><h2 id="title"></h2><div class="mono muted" id="where"></div></div><div class="group" id="backgrounds" role="group" aria-label="Background"></div></header>
+<div class="bar"><div class="group" id="places" role="group" aria-label="Shown"></div><div class="group" id="widths" role="group" aria-label="Width"></div></div>
+<div class="stage"><iframe id="frame" title="Live preview"></iframe><div class="problem" id="problem" role="status" hidden><strong></strong><p></p></div></div>
+<div class="foot"><div class="code"><pre class="mono" id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div><div class="muted" id="event" role="status">&nbsp;</div></div></main>
+<aside aria-label="Controls"><section><h3>Controls</h3><div id="controls"></div></section><section id="examplesBox"><h3>From your code</h3><div id="examples"></div></section></aside>
+</div></div>
+<script type="module">
+import { drawTabs, followTheme } from "./look.js";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const node = document.createElement(tag); for (const [key, value] of Object.entries(props)) key in node ? (node[key] = value) : node.setAttribute(key, value); node.append(...kids); return node; };
+let kinds = [];
+const tabs = () => drawTabs($("tabs"), kinds, "components");
+followTheme(document.documentElement, tabs);
+// Tokens are read on their own, so they never hold up the components.
+fetch("tokens.json").then((response) => response.json()).then((tokens) => { kinds = tokens.kinds.map(({ kind }) => kind); }, () => {}).then(tabs);
+const asked = new URLSearchParams(location.search).get("library");
+const read = async (index) => { const response = await fetch(`data.json${index === undefined ? "" : `?l=${index}`}`); if (!response.ok) throw new Error("not read"); return response.json(); };
+let data = await read();
+const firstLibrary = data.library;
+if (data.libraries.includes(asked) && data.libraries.indexOf(asked) !== firstLibrary) data = await read(data.libraries.indexOf(asked)).catch(() => data);
+const backgrounds = { White: "#ffffff", Gray: "#f1f5f5", Dark: "#101614" };
+const widths = { Fit: null, Phone: 390, Tablet: 768, Desktop: 1280 };
+let current, args, background = "White", timer, place = null, wanted = null, flush = false, width = "Fit", widthChosen = false;
+
+const words = (name) => name === "children" ? "Content" : name;
+const starting = (component, example = component.examples[0]) => {
+  const chosen = Object.fromEntries(Object.entries(component.options).filter(([, option]) => option.default !== undefined).map(([name, option]) => [name, option.default]));
+  return { ...component.filler, ...chosen, ...example?.args };
+};
+function send(reset) { clearTimeout(timer); $("problem").hidden = true; $("frame").contentWindow.postMessage({ to: "threadmark-preview", args, reset, inside: place, page: flush || isPage(), background: backgrounds[background] }, location.origin); drawCode(); }
+function set(name, value) { args = { ...args, [name]: value }; if (value === "" || value === undefined) delete args[name]; send(); }
+
+// Writes the preview's data back out as the code someone would type.
+const tag = (name) => name.replace(/ \(.*$/, "");
+const inside = (value) => value === undefined || value === null ? undefined : value.$list ? value.$list.map(inside).join("") : typeof value === "object" ? jsx(value) : String(value);
+function jsx(value) {
+  if (value.$icon) return value.$icon.path ? `<${value.$icon.path.filter((part) => part !== "default").join(".") || "YourIcon"} />` : "<YourIcon />";
+  if (value.$package) value = { ...value, $html: value.$package.path.join(".") };
+  if (value.$list) return `<>${inside(value)}</>`;
+  const name = value.$html || [tag(value.$component), ...(value.part || [])].join("."), { children, ...props } = value.args;
+  const open = [name, ...Object.entries(props).filter(([, item]) => item !== undefined && item !== false && !item?.$fn).map(([key, item]) => attribute(key, item))].join(" ");
+  return children === undefined ? `<${open} />` : `<${open}>${inside(children)}</${name}>`;
+}
+const isJsx = (value) => value && typeof value === "object" && (value.$icon || value.$list || value.$html || value.$component || value.$package);
+const written = (value) => isJsx(value) ? jsx(value) : value?.$fn ? "() => {}" : Array.isArray(value) ? `[${value.map(written).join(", ")}]` : value && typeof value === "object" ? `{ ${Object.entries(value).map(([key, item]) => `${/^[\w$]+$/.test(key) ? key : JSON.stringify(key)}: ${written(item)}`).join(", ")} }` : JSON.stringify(value);
+const attribute = (name, value) => value === true ? name : typeof value === "string" && !value.includes('"') ? `${name}="${value}"` : `${name}={${written(value)}}`;
+
+function drawCode() {
+  const { children, ...props } = args;
+  const inner = children?.$fn ? undefined : inside(children);
+  const parts = Object.entries(props).filter(([name, value]) => value !== undefined && value !== false && !value?.$fn && !value?.$icon && String(current.options[name]?.default) !== String(value))
+    .map(([name, value]) => attribute(name, value));
+  const open = [tag(current.name), ...parts].join(" ");
+  $("code").textContent = inner ? `<${open}>${inner}</${tag(current.name)}>` : `<${open} />`;
+}
+function drawControls() {
+  const rows = [];
+  for (const [name, option] of Object.entries(current.options)) {
+    const values = Object.entries(option.values);
+    if (values.length > 8) {
+      const select = el("select", { className: "field", id: `c-${name}` }, ...values.map(([value]) => el("option", { value }, value)));
+      select.value = args[name] ?? ""; select.onchange = () => set(name, select.value);
+      rows.push(el("div", { className: "row" }, el("label", { htmlFor: `c-${name}` }, name), select));
+    } else rows.push(el("div", { className: "row" }, el("div", { className: "name" }, name), el("div", { className: "group", role: "group", "aria-label": name }, ...values.map(([value, uses]) => {
+      const button = el("button", { type: "button", className: "pick", title: `Used ${uses} times` }, value, el("i", {}, String(uses)));
+      button.setAttribute("aria-pressed", String(args[name]) === value);
+      button.onclick = () => { set(name, value); drawControls(); };
+      return button;
+    }))));
+  }
+  for (const control of current.controls.filter(({ kind }) => kind === "text" || kind === "number")) {
+    if (typeof args[control.name] === "object" && args[control.name] !== null) continue;
+    const input = el("input", { className: "field", id: `c-${control.name}`, type: control.kind === "number" ? "number" : "text", value: args[control.name] ?? "" });
+    input.oninput = () => set(control.name, control.kind === "number" && input.value !== "" ? Number(input.value) : input.value);
+    rows.push(el("div", { className: "row" }, el("label", { htmlFor: `c-${control.name}` }, words(control.name)), input));
+  }
+  for (const name of [...Object.keys(current.flags), ...current.controls.filter(({ kind }) => kind === "flag").map((item) => item.name)]) {
+    const input = el("input", { type: "checkbox", checked: args[name] === true });
+    input.onchange = () => set(name, input.checked);
+    rows.push(el("label", { className: "flag" }, name, input));
+  }
+  $("controls").replaceChildren(...(rows.length ? rows : [el("p", { className: "muted" }, "This one has nothing to change.")]));
+}
+function drawExamples() {
+  $("examplesBox").hidden = !current.examples.length;
+  $("examples").replaceChildren(...current.examples.map((example) => {
+    const { children, ...rest } = example.args;
+    const button = el("button", { type: "button", className: "ex" }, el("b", {}, String([children, rest.label, rest.title, rest.name].find((item) => typeof item === "string") ?? (Object.entries(rest).map(([key, value]) => `${key}: ${typeof value === "object" ? "…" : value}`).join(", ") || "Content only"))), el("span", { className: "muted" }, `${example.file.split("/").pop()}:${example.line}`));
+    button.onclick = () => { args = starting(current, example); drawControls(); send(true); };
+    return button;
+  }));
+}
+const WAYS = { folder: "Folder", file: "File", name: "Name", type: "Type", page: "Page", use: "Most used" };
+let sort = localStorage.getItem("group-by") || "auto";
+const toggled = new Map();
+const sorted = () => data.groups.ways[sort] ?? data.groups.ways[data.groups.auto];
+function drawLibrary() {
+  const { ways, auto } = data.groups;
+  $("project").textContent = `${data.components.length} in ${data.project}`;
+  $("library").hidden = data.libraries.length < 2;
+  $("library").replaceChildren(...data.libraries.map((name, index) => el("option", { value: String(index), title: name }, name)));
+  $("library").value = String(data.library);
+  $("sortBox").hidden = !Object.keys(ways).length;
+  $("sort").replaceChildren(el("option", { value: "auto" }, auto ? `Automatic (${WAYS[auto].toLowerCase()})` : "Nothing"), ...Object.keys(WAYS).filter((way) => ways[way]).map((way) => el("option", { value: way }, WAYS[way])));
+  $("sort").value = ways[sort] ? sort : "auto";
+}
+function drawNames() {
+  const text = $("find").value.trim().toLowerCase();
+  const row = (index, items) => {
+    const component = data.components[index];
+    if (!component.name.toLowerCase().includes(text)) return [];
+    const isPart = items?.some((other) => component.name.startsWith(`${data.components[other].name}.`));
+    const button = el("button", { type: "button", className: isPart ? "part" : "" }, el("span", {}, component.name), el("span", {}, String(component.uses)));
+    button.dataset.index = index;
+    button.onclick = () => open(component);
+    return [button];
+  };
+  const groups = sorted();
+  const rows = !groups ? data.components.flatMap((_, index) => row(index)) : groups.flatMap(({ name, items }, position) => {
+    const inside = items.flatMap((index) => row(index, items));
+    if (!inside.length) return [];
+    const key = `${data.library} ${$("sort").value} ${name}`;
+    // A long list of groups starts closed, apart from the first and the one you're in.
+    const isOpen = text ? true : toggled.get(key) ?? (groups.length <= 12 || position === 0);
+    const box = el("div", { hidden: !isOpen, role: "group", "aria-label": name }, ...inside);
+    const head = el("button", { type: "button", className: "head", title: name, "aria-expanded": String(isOpen) }, el("span", {}, name), el("span", {}, String(inside.length)));
+    head.onclick = () => { box.hidden = !box.hidden; head.setAttribute("aria-expanded", String(!box.hidden)); toggled.set(key, !box.hidden); };
+    return [head, box];
+  });
+  $("names").replaceChildren(...(rows.length ? rows : [el("p", { className: "muted" }, "No components match.")]));
+  markCurrent();
+}
+function markCurrent() {
+  const own = [...$("names").querySelectorAll("[data-index]")];
+  const index = String(data.components.indexOf(current));
+  for (const button of own) button.setAttribute("aria-current", String(button.dataset.index === index));
+  const mine = own.filter((button) => button.dataset.index === index);
+  if (mine.length && mine.every((button) => button.parentElement.hidden)) mine[0].parentElement.previousSibling.click();
+}
+async function show(index) {
+  $("library").disabled = true;
+  $("project").textContent = "Reading these components…";
+  try { data = await read(index); if (!data.components.length) throw new Error("empty"); } catch { drawLibrary(); $("event").textContent = "That library couldn't be read."; $("library").disabled = false; return; }
+  $("library").disabled = false;
+  $("find").value = "";
+  drawLibrary(); current = undefined; drawNames(); open(data.components[0]);
+}
+function problem(title, text) { clearTimeout(timer); $("problem").hidden = false; $("problem").querySelector("strong").textContent = title; $("problem").querySelector("p").textContent = text; }
+// Headers, footers and layouts get a page to sit in. Everything else sits in the middle.
+const isPage = () => { const name = place?.at(-1).name ?? current.name; return data.components.find((item) => item.name === name)?.pagePart || false; };
+function layout() {
+  const stage = $("frame").parentElement, wide = widths[width], scale = wide ? Math.min(1, stage.clientWidth / wide) : 1, frame = $("frame").style;
+  frame.width = wide ? `${wide}px` : "100%"; frame.height = `${100 / scale}%`; frame.transform = scale < 1 ? `scale(${scale})` : "";
+  frame.left = wide ? `${Math.max(0, (stage.clientWidth - wide * scale) / 2)}px` : "0";
+}
+function choose(box, entries, chosen, pick) {
+  box.replaceChildren(...entries.map(([label, value]) => { const button = el("button", { type: "button", className: "pick" }, label); button.setAttribute("aria-pressed", value === chosen); button.onclick = () => pick(value); return button; }));
+}
+function drawView() {
+  choose($("widths"), Object.keys(widths).map((name) => [name, name]), width, (name) => { width = name; widthChosen = true; place = wanted; drawView(); send(true); });
+  // One choice per parent, by the outermost name people would recognise.
+  const named = new Map(current.inside.map((chain) => [chain.map(({ name }) => name).slice(0, 2).join(" in "), chain]));
+  choose($("places"), named.size ? [["On its own", null], ...[...named].map(([name, chain]) => [`In ${name}`, chain])] : [], place, (chain) => { place = wanted = chain; if (!widthChosen) width = isPage() ? "Desktop" : "Fit"; drawView(); send(true); });
+  layout();
+}
+new ResizeObserver(layout).observe($("frame").parentElement);
+function open(component) {
+  current = component; place = component.insideFirst ? component.inside[0] : null; widthChosen = false; flush = false; width = isPage() ? "Desktop" : "Fit"; wanted = place; delete document.body.dataset.state; drawView(); args = starting(component);
+  const here = new URL(location.href);
+  if (data.library === firstLibrary) here.searchParams.delete("library"); else here.searchParams.set("library", data.libraries[data.library]);
+  here.hash = encodeURIComponent(component.name);
+  history.replaceState(null, "", here);
+  $("title").textContent = component.name; $("where").textContent = `${component.file}:${component.line}`; $("event").textContent = "\u00a0"; $("problem").hidden = true;
+  $("frame").src = `frame?l=${data.library}&c=${data.components.indexOf(component)}`;
+  timer = setTimeout(() => problem("This is taking a while", "The preview hasn't answered yet."), 20000);
+  markCurrent(); drawControls(); drawExamples(); drawCode();
+}
+addEventListener("message", ({ data: message, origin, source }) => {
+  if (origin !== location.origin || source !== $("frame").contentWindow || message?.from !== "threadmark-preview") return;
+  if (message.type === "ready") send(true);
+  if (message.type === "ok") { clearTimeout(timer); $("problem").hidden = true; document.body.dataset.state = "ok"; if (message.sized) $("event").textContent = "It fills whatever holds it, so here it sits in a 240 × 160 box."; }
+  if (message.type === "wide" && !widthChosen && width === "Fit") { width = "Desktop"; flush = true; drawView(); send(); }
+  if (message.type === "hidden") {
+    const next = current.inside[current.inside.indexOf(place) + 1];
+    if (next && !widthChosen) place = next; else { place = null; if (!widthChosen) width = isPage() ? "Desktop" : "Fit"; $("event").textContent = "It doesn't show inside its parent at this width, so this is it on its own."; }
+    drawView(); send(true);
+  }
+  if (message.type === "empty") problem("Nothing to show yet", "It ran without errors but drew nothing. It may need data, or something else on the page to open it.");
+  if (message.type === "error") problem("This one needs more to run", message.message);
+  if (message.type === "event") $("event").textContent = message.text;
+  if (message.type === "args") { args = { ...args, ...message.args }; drawControls(); drawCode(); }
+});
+$("backgrounds").append(...Object.keys(backgrounds).map((name) => { const button = el("button", { type: "button", className: "pick" }, name); button.setAttribute("aria-pressed", name === background); button.onclick = () => { background = name; for (const item of $("backgrounds").children) item.setAttribute("aria-pressed", item === button); send(); }; return button; }));
+$("find").oninput = drawNames;
+$("sort").onchange = () => { sort = $("sort").value; localStorage.setItem("group-by", sort); drawNames(); };
+$("library").onchange = () => show(Number($("library").value));
+drawLibrary(); drawNames();
+$("copy").onclick = async () => { let done = true; try { await navigator.clipboard.writeText($("code").textContent); } catch { done = false; } $("copy").textContent = done ? "Copied" : "Couldn't copy"; setTimeout(() => ($("copy").textContent = "Copy"), 1600); };
+open(data.components.find(({ name }) => name === decodeURIComponent(location.hash.slice(1))) || data.components[0]);
+</script>
+</body>
+</html>

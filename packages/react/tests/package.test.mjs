@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,8 @@ import test from "node:test";
 
 import React from "react";
 import { renderToString } from "react-dom/server";
+
+import { makeProject, VITE_APP } from "./fixtures/preview-projects.mjs";
 
 const execFileAsync = promisify(execFile);
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
@@ -190,6 +192,38 @@ test("the package ships a threadmark bin that runs tours check against the built
 
   await write(join(root, "src/App.jsx"), "<button>Start</button>");
   await assert.rejects(execFileAsync(process.execPath, [binPath, "tours", "check", "--root", root]), (error) => error.code === 1 && /✕ app\.start/.test(error.stdout));
+});
+
+test("the built bin scans components, and its parser never reaches the browser bundles or tours check", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "threadmark-bin-scan-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { writeFile: write, mkdir } = await import("node:fs/promises");
+  await mkdir(join(root, "ui"));
+  await write(join(root, "ui/kit.tsx"), 'export const Button = ({ tone = "calm" }: { tone?: "calm" | "loud" }) => <button />; export const Card = () => <Button tone="loud" />;');
+  const binPath = fileURLToPath(resolvePackagePath("./bin/threadmark.mjs"));
+  const result = await execFileAsync(process.execPath, [binPath, "components", "scan"], { cwd: root });
+  assert.match(result.stdout, /Button\s+1 use\s+tone: calm, loud/);
+  assert.equal(JSON.parse(await readFile(join(root, "threadmark.components.json"), "utf8")).components[0].options.tone.values.loud, 1);
+
+  const nothing = await mkdtemp(join(tmpdir(), "threadmark-bin-preview-"));
+  t.after(() => rm(nothing, { recursive: true, force: true }));
+  await assert.rejects(execFileAsync(process.execPath, [binPath, "components", "preview"], { cwd: nothing }), (error) => error.code === 1 && /There's no package\.json/.test(error.stderr));
+
+  // Ctrl+C ends a preview cleanly, even while Vite is still getting ready.
+  const project = await makeProject(VITE_APP);
+  t.after(project.remove);
+  const running = spawn(process.execPath, [binPath, "components", "preview"], { cwd: project.root });
+  let printed = "";
+  await new Promise((resolve) => running.stdout.on("data", (text) => { printed += text; if (/http:\/\//.test(printed)) resolve(); }));
+  running.kill("SIGINT");
+  assert.deepEqual(await new Promise((resolve) => running.on("exit", (code, signal) => resolve([code, signal]))), [0, null]);
+
+  const hasParser = (code) => /tokTypes|jsxParseElementAt/.test(code);
+  assert.equal(hasParser(await readFile(resolvePackagePath("./dist/cli.js"), "utf8")), false, "the parser loads on demand");
+  for (const entry of ["./dist/index.js", "./dist/tours.js", "./dist/surveys.js", "./dist/capture.js", "./dist/vite.js"]) {
+    const { files } = await collectBuiltModuleGraph(resolvePackagePath(entry));
+    assert.ok(![...files.values()].some(hasParser), `${entry} contains the parser`);
+  }
 });
 
 test("an app using the tour player ships under 13 KB minified and gzipped", async () => {
@@ -443,6 +477,12 @@ test("npm pack includes the runtime artifact and excludes implementation sources
       "THIRD_PARTY_NOTICES.md",
       "dist/index.js",
       "dist/index.d.ts",
+      "dist/preview/page.html",
+      "dist/preview/frame.js",
+      "dist/preview/tokens-page.js",
+      "dist/preview/look.js",
+      "dist/preview/look.css",
+      "dist/preview/geist-mono-400.woff2",
       "package.json",
     ]) {
       assert.ok(packedFiles.includes(requiredPath), `${requiredPath} must be packed`);

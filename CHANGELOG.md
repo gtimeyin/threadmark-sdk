@@ -4,6 +4,9 @@ All notable changes to Threadmark are documented here. The project follows [Sema
 
 ## [Unreleased]
 
+- Add `npx threadmark components scan` (experimental). It lists the React components a project shares, their options, how often and where each is used, plain HTML beside them, and the project's design tokens, then saves `threadmark.components.json`. It works with internal components and shadcn, runs no project code and uploads nothing.
+- Add `npx threadmark components preview` (experimental). It shows those components live on a local page, with controls and preview widths, starting from values the project already uses, so there are no stories to write. It needs Vite in the project, works with Next.js too, writes nothing in the project, and refuses API calls and requests to other sites. The list can be grouped by folder, file, name, type, page or how much each component is used, and switched between component folders. Tabs beside the components show the project's colors, typography, spacing, sizes, radius, shadows and motion from its CSS variables. Threadmark's dashboard can show it on a project's Components tab; other sites can't.
+
 ## [0.1.0-beta.15] — not yet published
 
 The review overlay is rebuilt on the November brand, and gains surveys, an Inbox, sharing, AI review, a link to your dashboard, and layouts for phones and tablets. This release also carries the SDK changes from the unpublished beta.14.

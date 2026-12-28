@@ -472,6 +472,71 @@ welcome · 4 steps  tours/welcome.tour.json
 
 Ids built at runtime can't be checked by reading the code. Template ids such as `` threadmarkTarget(`project.publish.${id}`) `` match by their fixed start and are reported, not failed; at runtime a missing target sends a `targetMissing` event instead. Use `--root <dir>` to check another folder and `--json` for machine-readable output. Loading `.tour.ts` files needs a Node version that runs TypeScript directly (22.18 or newer); otherwise use `.tour.json`.
 
+## List your components (experimental)
+
+`threadmark components scan` reads your project and lists the React components it shares: your own, shadcn's, or a mix. There's nothing to set up or import.
+
+```bash
+npx threadmark components scan
+```
+
+It prints a summary and saves `threadmark.components.json` in the scanned folder. Your code is only read, never run, and nothing is uploaded. The file holds names, options, file paths, counts and token values, but no source code.
+
+| In the file | What it tells you |
+| --- | --- |
+| `libraries` | The folders that act as your design system. shadcn's comes from `components.json`. Others are found by name (`ui`, `design-system`) or by how widely their components are used |
+| `components` | Each component's file, how often it's used, and which files use it. `options` lists choices such as `variant` with a count for each, `flags` lists on/off props, and `element` is the HTML tag it renders |
+| `plainHtml` | Plain `<button>`, `<input>` and similar outside your library, with the component that renders the same tag. Some will be there for a reason |
+| `packages`, `icons` | Components rendered from outside packages, and icon folders, which are counted but not listed |
+| `tokens` | CSS variables set for the whole page, exactly as written, with their dark value |
+
+- **Counts are from your code, not your traffic.** Stories, tests and playgrounds are counted apart, as `exampleUses`.
+- **`varies`** counts uses whose value is decided while the page runs, so the code alone can't say.
+- **`guessed: true`** marks options worked out from repeated use, because the component has no types to read.
+
+Options: `--root <dir>` scans another folder, `--out <file>` saves somewhere else, and `--json` prints the result without saving. It exits with 1 when no shared components are found. A file that isn't an earlier scan is never replaced.
+
+The scan reads React in `.js`, `.jsx`, `.ts` and `.tsx`. It follows `tsconfig` paths, workspace packages and re-exports. It doesn't read Vue, Svelte or Astro files, aliases set only in a bundler config (apart from `@/` and `~/`), or inherited types from outside packages.
+
+## Preview your components (experimental)
+
+`threadmark components preview` shows those components live on a local page, with controls to change them. There are no stories to write: each one starts from values your code already uses.
+
+```bash
+npx threadmark components preview
+```
+
+It prints a link to open. Tabs along the top lead to **Components** and to each sort of design token you have: **Colors**, **Typography**, **Spacing** and so on.
+
+In **Components**, pick a component, change its options and text, see it on its own or inside the parent your code puts it in, try it at phone, tablet and desktop widths, and copy the code for what you made.
+
+The other tabs show the CSS variables your project sets for the whole page. Colors that run from 50 to 950 sit together as one row. **Typography** starts with your typefaces, then shows the size, weight and line height of each text style as one sample in your own font, and tokens with a dark value can be seen both ways. Choose a token to see what it links to, which file sets it, and to copy it. Tokens kept in a Tailwind config file, SCSS variables or JavaScript aren't read yet.
+
+**Find your way around.** Use **Group by** to sort the list:
+
+| Group by | What you get |
+| --- | --- |
+| Automatic | The best fit for how your code is arranged: folders first, then files, then names |
+| Folder, File or Name | How your code is arranged. A folder holding a single component isn't made a group |
+| Type | Buttons, inputs, navigation, pop-ups and so on, guessed from each component's name and HTML element |
+| Page | Which parts of your app use each component. One component can be under several |
+| Most used | How many files each one is used in |
+
+A way that wouldn't separate your components isn't listed. Parts such as `Table.Row` always sit under `Table`. If your project has more than one component folder, switch between them at the top of the list. **Shared across the app** holds components that several files use but that aren't in a component folder.
+
+| Your project | What you need |
+| --- | --- |
+| Vite and React | Nothing more. The preview uses your own Vite config and styles |
+| Next.js | Vite, only for the preview: `npm install --save-dev vite @vitejs/plugin-react`. Links, images and routing get simple stand-ins, server code is left out, and `.env` files aren't read |
+
+- **It runs your code, on your computer only.** Requests to `/api`, anything that would save, and requests to other sites are refused. Images, fonts and scripts still load.
+- **It can appear in your Threadmark dashboard.** Open a project's **Components** tab and choose **Show my components** while the command is running. The page still comes straight from your computer, so nothing is uploaded and only you see it. No other website can show it. Safari doesn't allow this, so open the printed link there instead. The tab checks ports 5199 to 5203.
+- **Nothing is written in your project.** Vite's cache goes in your computer's temporary folder.
+- **Some previews are thin or wrong.** Text such as "Label" stands in for content your app works out while it runs. Components that need your app's data or a provider may show an error instead. Sizes set through CSS modules where a component is used aren't picked up.
+- **Edits to a component show right away.** Stop and start the command to pick up new components or new options.
+
+Options: `--root <dir>` previews another folder, `--library <folder>` picks which component folder to show first, `--port <number>` sets the port (5199, or the next one free), and `--open` opens your browser. React 18 or newer is needed.
+
 ## Universal comments
 
 Threadmark asks one question for every annotation: **What should change?** The answer is submitted as the top-level `comment` value, whether the reviewer clicked an element, highlighted text, selected a group, dragged a region, marked up a selected screenshot area, or recorded an interaction trace. This keeps the capture step lightweight while still allowing a reviewer to describe the requested change directly.

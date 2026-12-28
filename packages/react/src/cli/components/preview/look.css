@@ -1,0 +1,18 @@
+/* The look both pages share. It follows Threadmark's dashboard: same colours, type and controls, light and dark. */
+:root,:host{--page:#1e2b26;--sunk:#16221e;--line:rgba(251,250,246,.09);--line2:rgba(251,250,246,.18);--ink:#fbfaf6;--muted:#a3ada8;--link:#e0f354;--on:rgba(224,243,84,.12);--hover:rgba(251,250,246,.06);--shade:rgba(0,0,0,.28);color-scheme:dark}
+:root[data-theme=light],:host([data-theme=light]){--page:#fff;--sunk:#fbfaf6;--line:rgba(20,32,28,.1);--line2:rgba(20,32,28,.2);--ink:#14201c;--muted:#5e6662;--link:#035d47;--on:rgba(3,93,71,.1);--hover:rgba(20,32,28,.05);--shade:rgba(20,32,28,.05);color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}:focus-visible{outline:2px solid #f15722;outline-offset:2px}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;background:var(--page);color:var(--ink);font:400 14px/20px system-ui,sans-serif}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:14px 32px;border-bottom:1px solid var(--line)}
+.tabs a,.pick{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:14px;text-decoration:none;white-space:nowrap}
+.tabs a:not([aria-current]):hover,.pick:not([aria-pressed=true]):hover{color:var(--ink);background:var(--hover)}.tabs [aria-current=page],.pick[aria-pressed=true]{background:var(--on);color:var(--link);font-weight:600}
+.pick{padding:0 10px;font-size:13px}.group{display:flex;flex-wrap:wrap;gap:4px}
+.field{width:100%;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:var(--page);font-size:13px}.field::placeholder{color:var(--muted);opacity:1}
+.btn{flex:none;min-height:34px;padding:0 13px;border:1px solid var(--line2);border-radius:6px;background:var(--page);font-weight:500}.btn:hover{background:linear-gradient(var(--hover),var(--hover)),var(--page)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}main>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:20px 32px 14px 24px}
+h1,h2{margin:0;font-size:19px;line-height:24px;font-weight:700;letter-spacing:-.035em}h3{margin:0 0 10px;font-size:14px;line-height:20px;font-weight:600}
+.muted{color:var(--muted);font-size:13px}.mono{font:400 13px/20px "Threadmark Mono",ui-monospace,monospace}
+aside{border-left:1px solid var(--line);overflow:auto;padding:20px 24px}
+@media(max-width:640px){.tabs{padding:12px 18px;flex-wrap:nowrap;overflow-x:auto}.tabs a{flex:none}main>header{padding:16px 18px 12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
