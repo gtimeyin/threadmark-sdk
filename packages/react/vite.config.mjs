@@ -26,8 +26,8 @@ export default defineConfig({
     minify: false,
     sourcemap: true,
     rollupOptions: {
-      // rrweb stays a runtime dependency; its stylesheet (imported with ?inline) is still bundled.
-      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", /^rrweb$/, /^node:/],
+      // Leave replay and saved-page capture as runtime dependencies. Keep the inline player stylesheet.
+      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", /^rrweb(-snapshot)?$/, /^node:/],
       output: {
         // Only modules that render or use React are client modules. The rest (the tours entry,
         // threadmarkTarget, validateTour, the CLI and Vite plugin) stay callable from Server

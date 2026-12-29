@@ -31,6 +31,7 @@ export function children(node) {
 /** A string, number, or boolean written directly in the code, or undefined. */
 export function literal(node) {
   node = bare(node);
+  if (node?.type === "UnaryExpression" && node.operator === "-" && node.argument.type === "NumericLiteral") return -node.argument.value;
   if (/^(?:StringLiteral|NumericLiteral|BooleanLiteral)$/.test(node?.type)) return node.value;
   if (node?.type === "TemplateLiteral" && !node.expressions.length) return node.quasis[0].value.cooked;
   return undefined;
@@ -157,14 +158,25 @@ function parseText(parser, text, file) {
 }
 
 /** @param parser the `@babel/parser` module. Throws when the file can't be parsed. */
-export function readModule(parser, text, file) {
+export function readModule(parser, text, file, story = false) {
   const program = parseText(parser, text, file);
   const module = { file, imports: {}, exports: {}, stars: [], values: {}, types: {}, uses: [] };
+  if (story) module.storyStatements = program.body.filter(node => node.type === "ExpressionStatement").map(node => node.expression);
 
   const define = (name, node, id) => {
     const annotation = id?.typeAnnotation?.typeAnnotation;
     const fcProps = annotation && /(?:^|\.)(?:FC|FunctionComponent|VFC)$/.test(typeName(annotation)) ? typeArguments(annotation)[0] : undefined;
     module.values[name] = { name, line: node.loc.start.line, ...describeValue(node, fcProps ? { propsType: fcProps } : {}) };
+    const call = story && bare(node);
+    if (call?.type === "CallExpression") {
+      const method = call.callee.property?.name;
+      if (method === "bind") module.values[name].boundTemplate = true;
+      if (method === "story" || method === "meta") {
+        module.values[name].factory = method;
+        const input = bare(call.arguments[0]);
+        if (input?.type === "ObjectExpression") module.values[name].object = input;
+      }
+    }
   };
   const declare = (node) => {
     if (!node) return [];
@@ -211,11 +223,18 @@ export function readModule(parser, text, file) {
       const local = value.id?.name || (described.alias?.length === 1 ? described.alias[0] : null);
       if (local) module.exports.default = { local };
       else {
-        const name = fileName(file);
-        module.values[name] ??= { name, line: node.loc.start.line, ...described };
+        const name = story ? "#default" : fileName(file);
+        if (story) define(name, value);
+        else module.values[name] ??= { name, line: node.loc.start.line, ...described };
         module.exports.default = { local: name };
       }
     } else declare(node);
+    const declared = node.declaration ?? node;
+    const comments = declared.leadingComments ?? node.leadingComments;
+    if (comments && /^(?:Variable|Function|Class)Declaration$/.test(declared.type)) {
+      const name = declared.id?.name ?? declared.declarations?.[0]?.id?.name ?? module.exports.default?.local;
+      if (name && Object.hasOwn(module.values, name)) module.values[name].leadingComments = comments;
+    }
   }
 
   const walk = (node, scopes) => {
@@ -232,7 +251,7 @@ export function readModule(parser, text, file) {
     if (element) {
       const plain = element.length === 1 && /^[a-z]/.test(element[0]) && node.type === "JSXOpeningElement";
       // A name bound inside the function (`const Icon = item.icon`) can't be traced to one component.
-      module.uses.push({ parts: element, plain, inner: !plain && scopes.some((names) => names.has(element[0])), ...given });
+      module.uses.push({ parts: element, line:node.loc.start.line, plain, inner: !plain && scopes.some((names) => names.has(element[0])), ...given });
     }
     children(node).forEach((child) => walk(child, scopes));
   };

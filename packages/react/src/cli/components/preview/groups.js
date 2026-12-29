@@ -127,10 +127,10 @@ function byType(units) {
 }
 
 /** The files outside its own library that use a component or one of its parts. */
-const usedFrom = (unit, root) => [...new Set([unit, ...unit.parts].flatMap(({ usedIn }) => Object.keys(usedIn || {})))]
-  .filter((file) => (root ? !file.startsWith(`${root}/`) : file !== unit.file));
+const usedFrom = (unit, inLibrary) => [...new Set([unit, ...unit.parts].flatMap(({ usedIn }) => Object.keys(usedIn || {})))]
+  .filter((file) => !inLibrary(file, unit));
 
-function byPage(units, root) {
+function byPage(units, inLibrary) {
   const area = (file) => {
     const parts = file.replace(/\.[^./]+$/, "").split("/").filter((part) => !/^\(.*\)$/.test(part));
     if (parts[0] === "src") parts.shift();
@@ -138,17 +138,17 @@ function byPage(units, root) {
     if (/^(?:page|index|layout|template)$/.test(parts.at(-1))) parts.pop();
     return parts.length ? parts.slice(0, 2) : ["Home"];
   };
-  const map = byPath(units.filter((unit) => usedFrom(unit, root).length), (unit) => usedFrom(unit, root).map(area), 5);
-  for (const unit of units) if (!usedFrom(unit, root).length) add(map, INSIDE, unit);
+  const map = byPath(units.filter((unit) => usedFrom(unit, inLibrary).length), (unit) => usedFrom(unit, inLibrary).map(area), 5);
+  for (const unit of units) if (!usedFrom(unit, inLibrary).length) add(map, INSIDE, unit);
   // What is left of an area once its bigger pages have groups of their own.
   const named = new Map([...map].map(([name, held]) => [[...map.keys()].some((other) => other.startsWith(`${name}/`)) ? `${name}, smaller pages` : name, held]));
   return finish(named);
 }
 
-function byUse(units, root) {
+function byUse(units, inLibrary) {
   const map = new Map([["In 5 files or more", []], ["In 2 to 4 files", []], ["In 1 file", []], [INSIDE, []]]);
   for (const unit of units) {
-    const files = usedFrom(unit, root).length;
+    const files = usedFrom(unit, inLibrary).length;
     add(map, files >= 5 ? "In 5 files or more" : files > 1 ? "In 2 to 4 files" : files ? "In 1 file" : INSIDE, unit);
   }
   return finish(map, { sort: false }).filter(({ units: held }) => held.length);
@@ -165,9 +165,11 @@ const isSensible = (groups, all, least) => {
  * Every way of grouping that tells these components apart, best first choice under "auto".
  * Components are { name, file, usedIn, element }. Groups hold positions in that list, parts right after their owner.
  */
-export function groupComponents(components, root) {
+export function groupComponents(components, root, definitionFiles) {
   const units = toUnits(components);
-  const ways = { folder: byFolder(units, root), file: byFile(units), name: byName(units), type: byType(units), page: byPage(units, root), use: byUse(units, root) };
+  const definitions = definitionFiles && new Set(definitionFiles);
+  const inLibrary = (file, unit) => definitions ? definitions.has(file) : root ? file.startsWith(`${root}/`) : file === unit.file;
+  const ways = { folder: byFolder(units, root), file: byFile(units), name: byName(units), type: byType(units), page: byPage(units, inLibrary), use: byUse(units, inLibrary) };
   const auto = [["folder", 0.6], ["file", 0.6], ["name", 0.4]].find(([way, least]) => isSensible(ways[way], units.length, least))?.[0];
   const plain = (groups) => groups.map(({ name, units: held }) => ({ name, items: held.flatMap(({ items }) => items) }));
   return {

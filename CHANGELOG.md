@@ -4,10 +4,34 @@ All notable changes to Threadmark are documented here. The project follows [Sema
 
 ## [Unreleased]
 
-- Add `npx threadmark components scan` (experimental). It lists the React components a project shares, their options, how often and where each is used, plain HTML beside them, and the project's design tokens, then saves `threadmark.components.json`. It works with internal components and shadcn, runs no project code and uploads nothing.
-- Add `npx threadmark components preview` (experimental). It shows those components live on a local page, with controls and preview widths, starting from values the project already uses, so there are no stories to write. It needs Vite in the project, works with Next.js too, writes nothing in the project, and refuses API calls and requests to other sites. The list can be grouped by folder, file, name, type, page or how much each component is used, and switched between component folders. Tabs beside the components show the project's colors, typography, spacing, sizes, radius, shadows and motion from its CSS variables. Threadmark's dashboard can show it on a project's Components tab; other sites can't.
+- Use Threadmark stories by default across all five frameworks for discovery, authoring, checks and static builds. Existing CSF users can add `--storybook` to scan, preview, build and `check --stories`. Reviewed source generation also offers CSF export. Threadmark stories always use the local runner.
+- Publish interactive MDX guides in all five frameworks.
+- Use `mountThreadmark` from `threadmark-react/overlay` to add feedback to any browser app without installing React peers. The optional entry bundles its own renderer and retains the existing activation rules.
+- Include shared components with consumers beside their definition and in another file. Improve automatic preview inference for geometry, indexed records, context collections, dates, structured errors and responsive layouts.
 
-## [0.1.0-beta.15] — not yet published
+- Scan, preview, check and build libraries of Vue, Svelte, Angular and Web Components alongside React. Use each project's own runtime, generated controls, native markup and saved variants.
+
+## [0.1.0-beta.16] — release candidate
+
+- Discover local React Storybook stories and load selected args, render functions and decorators in an isolated canvas. Keep automatic previews independent of story imports.
+- Run React play tests with project decorators, globals, loaders and frame-local MSW handlers. Inspect named steps, pause, advance and resume. Return failures to CI.
+- Read static Storybook discovery patterns and local CSF factories. Improve automatic previews for plain JSX, class components, workspace packages, collections, routing, Redux and overlays.
+- Run `components check` in CI with separate automatic and Storybook reports, optional axe checks and visual baselines.
+- Build versioned interactive websites for static hosting and author MDX guidelines with live compositions.
+- Check visual baselines across Chromium, Firefox, WebKit, themes, viewport sizes and exported variants. Opt into reviewed local CSF creation with `--write-stories`.
+
+- Generate prop tables and JSX usage examples in Docs. Run local axe checks and compare saved viewport screenshots pixel by pixel.
+- Export a standalone HTML library of selected snapshots. Collect comments, approvals and change requests offline, then import feedback for the matching snapshots.
+
+- Follow child props, array transformations, simple contexts, callback results and DOM references in automatic previews. Use `components preview --no-setup` to skip a project's optional preview file.
+- Infer parallel async results through component state, size container queries to the available width and generate local playback data for detected rrweb players.
+
+- Infer JavaScript sample data, support project preview providers, and add JSON, color, icon and callback controls. Named variants preserve props, parent, viewport and background locally.
+
+- Add `npx threadmark-react@0.1.0-beta.16 components scan` (experimental). It lists the React components a project shares, their options, how often and where each is used, plain HTML beside them, and the project's design tokens, then saves `threadmark.components.json`. It works with internal components and shadcn, runs no project code and uploads nothing.
+- Add `npx threadmark-react@0.1.0-beta.16 components preview` (experimental). It shows those components live on a local page, with controls and preview widths, starting from values the project already uses, so there are no stories to write. It needs Vite in the project, works with Next.js too, writes nothing in the project, and refuses API calls and requests to other sites. The list can be grouped by folder, file, name, type, page or how much each component is used, and switched between component folders. Tabs beside the components show the project's colors, typography, spacing, sizes, radius, shadows and motion from its CSS variables. Threadmark's dashboard can show it on a project's Components tab; other sites can't.
+
+## [0.1.0-beta.15]
 
 The review overlay is rebuilt on the November brand, and gains surveys, an Inbox, sharing, AI review, a link to your dashboard, and layouts for phones and tablets. This release also carries the SDK changes from the unpublished beta.14.
 
@@ -268,7 +292,8 @@ The review overlay is rebuilt on the November brand, and gains surveys, an Inbox
 - Consumer-owned persistence callbacks, hydration, deep links, and conservative target restoration.
 - Package, SSR, browser interaction, npm tarball, example application, and CI verification.
 
-[Unreleased]: https://github.com/gtimeyin/threadmark-sdk/compare/v0.1.0-beta.15...HEAD
+[Unreleased]: https://github.com/gtimeyin/threadmark-sdk/compare/v0.1.0-beta.16...HEAD
+[0.1.0-beta.16]: https://github.com/gtimeyin/threadmark-sdk/compare/v0.1.0-beta.15...v0.1.0-beta.16
 [0.1.0-beta.15]: https://www.npmjs.com/package/threadmark-react/v/0.1.0-beta.15
 [0.1.0-beta.11]: https://github.com/gtimeyin/threadmark-sdk/tree/v0.1.0-beta.11
 [0.1.0-beta.10]: https://github.com/gtimeyin/threadmark-sdk/tree/v0.1.0-beta.10

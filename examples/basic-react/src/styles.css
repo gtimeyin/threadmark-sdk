@@ -175,6 +175,16 @@ main {
   font-weight: 800;
 }
 
+:root[data-theme="dark"] .eyebrow,
+:root[data-theme="dark"] .tour-button {
+  color: var(--mint);
+  background-color: var(--ink);
+}
+
+:root[data-theme="dark"] .tour-button {
+  border-color: var(--mint);
+}
+
 .hero h1 {
   max-width: 760px;
   margin: 18px 0 24px;

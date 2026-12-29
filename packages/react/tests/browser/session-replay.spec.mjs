@@ -50,6 +50,22 @@ async function setComment(page, comment) {
   }, comment);
 }
 
+// A short query value can also occur in timestamps and generated IDs. Check
+// the named parameter, plus a unique value that must never appear anywhere.
+function containsPrivateData(value) {
+  const text = JSON.stringify(value);
+  return /card=4242|"card":4242\b|"4242"/.test(text)
+    || /private launch plan|_REPLAY_SECRET|ATTRIBUTE_FRAGMENT_SECRET/.test(text);
+}
+
+test("the replay privacy check distinguishes timestamps from leaked query data", () => {
+  const event = { timestamp: 1798539254242, data: { url: "/api/checkout?card=…&ref=…" } };
+  expect(containsPrivateData(event)).toBe(false);
+  expect(containsPrivateData({ ...event, data: { url: "/api/checkout?card=4242&ref=…" } })).toBe(true);
+  expect(containsPrivateData({ ...event, extra: { card: 4242 } })).toBe(true);
+  expect(containsPrivateData({ ...event, extra: { value: "QUERY_REPLAY_SECRET" } })).toBe(true);
+});
+
 test("a new comment carries a removable, privacy-safe playback with console, network, and actions", async ({ page }) => {
   const pageErrors = await mountFixture(page);
   // What happened on the page before the reviewer opened Threadmark.
@@ -73,7 +89,7 @@ test("a new comment carries a removable, privacy-safe playback with console, net
     link.href = "/account?token=ATTRIBUTE_REPLAY_SECRET#ATTRIBUTE_FRAGMENT_SECRET";
     link.textContent = "Account";
     document.body.append(link);
-    await fetch("/api/checkout?card=4242", { method: "POST" });
+    await fetch("/api/checkout?card=4242&ref=QUERY_REPLAY_SECRET", { method: "POST" });
   });
   await page.waitForTimeout(600);
 
@@ -92,7 +108,7 @@ test("a new comment carries a removable, privacy-safe playback with console, net
   await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("Checkout total is undefined {cart: 3}");
   await dialog.getByRole("tab", { name: /Network/ }).click();
   await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("POST 500");
-  await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("/api/checkout?card=…");
+  await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("/api/checkout?card=…&ref=…");
   await dialog.getByRole("tab", { name: /Actions/ }).click();
   await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("Clicked button “Secondary host action”");
   await expect(dialog.locator(".tm-replay-dialog__rows")).toContainText("(value hidden)");
@@ -114,20 +130,27 @@ test("a new comment carries a removable, privacy-safe playback with console, net
   expect(saved.captureEnvironment).toMatchObject({ browser: expect.stringMatching(/^Chrome /), device: "desktop", viewport: { width: 600, height: 400 } });
   expect(saved.replay.console.errors).toBeGreaterThanOrEqual(1);
   expect(saved.replay.network.failed).toBe(1);
-  expect(saved.replay.network.entries[0]).toMatchObject({ method: "POST", status: 500, outcome: "server_error" });
-  expect(saved.replay.network.entries[0].url).toMatch(/\/api\/checkout\?card=…$/);
+  const checkout = { method: "POST", status: 500, outcome: "server_error", url: "http://localhost/api/checkout?card=…&ref=…" };
+  expect(saved.replay.network.entries).toMatchObject([checkout]);
+  expect(containsPrivateData(saved)).toBe(false);
   const replayEvidence = saved.evidence.find((item) => item.kind === "replay");
   expect(replayEvidence).toMatchObject({ mimeType: "application/gzip", source: "rrweb" });
   expect(saved.replay.evidenceId).toBe(replayEvidence.id);
-  expect(JSON.stringify(saved)).not.toContain("4242");
 
   const stored = await page.evaluate(async (id) => {
     const item = window.__threadmarkFeedbackContexts.at(-1).evidence.find((entry) => entry.id === id);
     const text = await new Response(item.blob.stream().pipeThrough(new DecompressionStream("gzip"))).text();
-    return { size: item.blob.size, type: item.blob.type, leaksTypedText: text.includes("private launch plan"), leaksCard: text.includes("4242"), leaksSecrets: /EDITABLE_REPLAY_SECRET|URL_REPLAY_SECRET|FRAGMENT_REPLAY_SECRET|CONSOLE_REPLAY_SECRET|OBJECT_REPLAY_SECRET|ATTRIBUTE_REPLAY_SECRET|ATTRIBUTE_FRAGMENT_SECRET/.test(text), events: JSON.parse(text).length };
+    return { size: item.blob.size, type: item.blob.type, events: JSON.parse(text) };
   }, replayEvidence.id);
-  expect(stored).toMatchObject({ size: replayEvidence.byteSize, type: "application/gzip", leaksTypedText: false, leaksCard: false, leaksSecrets: false });
-  expect(stored.events).toBeGreaterThan(5);
+  expect(stored.size).toBe(replayEvidence.byteSize);
+  expect(stored.type).toBe("application/gzip");
+  expect(stored.events.length).toBeGreaterThan(5);
+  expect(containsPrivateData(stored.events)).toBe(false);
+  const requests = stored.events
+    .filter(event => event.data?.tag === "threadmark.network")
+    .map(event => event.data.payload);
+  expect(requests).toMatchObject([checkout]);
+  expect(requests[0]).not.toHaveProperty("rawUrl");
 
   await page.locator(".tm-marker").first().click();
   await page.locator(".tm-replay-open").click();

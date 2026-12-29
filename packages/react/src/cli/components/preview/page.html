@@ -6,119 +6,402 @@
 <link rel="stylesheet" href="look.css">
 <style>
 @font-face{font-family:"Threadmark Mono";src:url(geist-mono-400.woff2)}
-body{margin:0;height:100vh}.body{display:grid;grid-template-columns:248px minmax(0,1fr) 296px;min-height:0}
-.list{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding-top:20px}
-.names{flex:1;overflow:auto;padding:4px 12px 16px 22px}.names button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:34px;align-items:center;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left}
-.names button:hover{background:var(--hover)}.names [aria-current=true]{background:var(--on);color:var(--link);font-weight:600}.names span:last-child{color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
-.names .head{font-size:13px;font-weight:600;margin-top:10px;justify-content:flex-start}.head span:last-child{margin-left:auto}.head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.head::before{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 1px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .12s}.head[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}.names [role=group] button{padding-left:20px}.names .part.part{padding-left:34px}.names p{padding:0 10px}
-.sort{display:grid;gap:8px;padding:0 16px 8px 32px}.sort label{display:grid;gap:4px;color:var(--muted);font-size:13px;white-space:nowrap}.sort select{min-width:0;text-overflow:ellipsis;color:var(--ink)}
-.pick i{font-style:normal;font-weight:400;opacity:.75;margin-left:5px;font-variant-numeric:tabular-nums}
-.stage{position:relative;flex:1;min-height:200px;margin:0 24px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}.stage iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;transform-origin:0 0}.bar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;padding:0 24px 10px}
+@font-face{font-family:"Threadmark UI";font-weight:400;src:url(/__threadmark/geist-400.woff2);font-display:swap}
+@font-face{font-family:"Threadmark UI";font-weight:500;src:url(/__threadmark/geist-500.woff2);font-display:swap}
+@font-face{font-family:"Threadmark UI";font-weight:600;src:url(/__threadmark/geist-600.woff2);font-display:swap}
+body{margin:0;height:100dvh}
+.body{display:grid;grid-template-columns:clamp(206px,18vw,262px) minmax(0,1fr) clamp(240px,22vw,318px);min-height:0}
+.list{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding-top:16px;background:var(--rail)}
+.sort{display:grid;gap:10px;padding:0 14px 12px}
+.sort label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap}
+.sort select{min-width:0;text-overflow:ellipsis;color:var(--ink)}
+#sort{box-shadow:none;background:transparent;border:0;font-size:12px;padding:0 2px;height:26px;font-weight:500;text-align:right}
+#project{padding-top:12px;font-size:12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.names{flex:1;overflow:auto;padding:0 8px 18px;scrollbar-width:thin}
+.names button{display:flex;gap:9px;width:100%;min-height:33px;align-items:center;padding:0 9px;border:0;border-radius:6px;background:none;text-align:left;font-size:13px}
+.names button:hover{background:var(--hover)}
+.names [aria-current=true]{background:var(--on);color:var(--link);font-weight:600}
+.names span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.names button:not(.head)::before{content:"";width:8px;height:8px;flex:none;box-sizing:border-box;transform:rotate(45deg);border:1.3px solid var(--muted);border-radius:1.5px}
+.names button[aria-current=true]::before{background:var(--link);border-color:var(--link)}
+.names span:last-child{margin-left:auto;color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.names .head{font-weight:600;margin-top:6px;justify-content:flex-start}
+.head::before{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 1px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .12s}
+.head[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}
+.names [role=group] button{padding-left:24px}.names .part.part{padding-left:36px}.names p{padding:0 10px}
+.pick i{font-style:normal;font-size:11px;font-weight:400;opacity:.75;margin-left:6px;font-variant-numeric:tabular-nums}
+.identity{min-width:0;flex:1 1 140px}
+.identity h2{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.identity h2::before{margin-left:3px}
+#where{margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#places:not(:empty){padding:0 20px 12px}
+#views,#widths{padding:3px;background:var(--sunk);border-radius:8px;gap:0}
+#views .pick,#widths .pick{min-height:27px;font-size:12px;padding:0 9px}
+#views [aria-pressed=true],#widths [aria-pressed=true]{box-shadow:0 1px 4px var(--shade),0 0 0 1px var(--line);background:var(--page);color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 18px;border-block:1px solid var(--line)}
+#backgrounds{gap:8px}
+#backgrounds .tone,#custom{height:20px;width:20px;padding:0;border:1px solid var(--line2);border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px #ffffff18}
+#backgrounds .tone[aria-pressed=true],#custom.chosen{outline:2px solid var(--link);outline-offset:2px}
+#backgrounds .tone:focus-visible,#custom:focus-visible{outline:2px solid #ed602c}
+#custom{overflow:hidden;background:conic-gradient(#ef7974,#ffe08c,#6ccdb8,#84a7f9,#b897ef,#ef7974)}
+#custom::-webkit-color-swatch-wrapper{padding:0}#custom::-webkit-color-swatch{border:0;border-radius:50%}#custom:not(.chosen)::-webkit-color-swatch{opacity:0}
+#backgrounds .pick{width:30px;padding:0}
+.stage{position:relative;flex:1;min-height:180px;overflow:hidden;isolation:isolate}
+.stage.dotted{background-image:radial-gradient(var(--dot) .85px,transparent 1px);background-size:16px 16px;background-position:center}
+.stage iframe{position:absolute;inset:0 auto auto 0;width:100%;height:100%;border:0;transform-origin:0 0}
+.stage iframe.device{box-shadow:0 0 0 1px #82958d48}
 .problem{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;padding:32px;background:var(--sunk)}.problem p{margin:0;max-width:460px;color:var(--muted);overflow-wrap:anywhere}
-.foot{padding:14px 24px 20px;display:grid;gap:12px}.code{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 10px 10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);max-height:112px;overflow:auto}.code pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-aside section+section{margin-top:28px}.row{margin-bottom:16px}.row>label,.row>.name{display:block;margin-bottom:5px;font-weight:500;font-size:13px}.flag{display:flex;align-items:center;justify-content:space-between;min-height:32px;font-size:13px;font-weight:500}.flag input{width:18px;height:18px;accent-color:var(--link)}
+.foot{padding:12px 18px;border-top:1px solid var(--line);display:grid;gap:4px;flex:0 0 88px;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.code{display:flex;gap:12px;align-items:center;justify-content:space-between;min-width:0}
+.code pre{min-width:0;max-height:100%;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--link)}
+#copy{min-height:30px}
+#event{overflow-wrap:anywhere;max-height:20px;overflow:auto;font-size:12px}#event:empty{display:none}
+aside section+section{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.row{margin-bottom:16px}.row>label,.row>.name{display:block;margin-bottom:5px;font-weight:500;font-size:13px}.flag{display:flex;align-items:center;justify-content:space-between;min-height:32px;font-size:13px;font-weight:500}.flag input{width:18px;height:18px;accent-color:var(--link)}
 .ex{display:block;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left}.ex:hover b{color:var(--link)}.ex b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:1000px){.app{height:auto}.body{grid-template-columns:216px minmax(0,1fr)}.list{max-height:760px}aside{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.stage{min-height:340px}}
-@media(max-width:640px){.body{grid-template-columns:minmax(0,1fr)}.list{border-right:0;padding-top:14px}.sort{padding:0 18px 8px}.names{max-height:200px;padding:4px 8px}.stage{margin:0 18px}.bar,.foot{padding-left:18px;padding-right:18px}aside{padding:20px 18px}}
+.variant-row,.paint{display:flex;gap:6px}.variant-row .field,.paint .field{min-width:0}.variant-row .btn,#variants>.btn{font-size:13px;padding:0 10px}
+#storySource{display:block;margin-top:8px;overflow-wrap:anywhere}#story{min-width:0;text-overflow:ellipsis}
+#steps{padding-left:20px;margin:8px 0}#steps li{margin-top:6px;overflow-wrap:anywhere}
+#interactionStatus{display:block;margin:8px 0}#interactions .group{flex-wrap:wrap}
+#variants{display:grid;gap:8px}#variants>.btn{justify-self:start}#variants [role=status]:empty{display:none}#variants [role=status]{overflow-wrap:anywhere}
+.paint input[type=color]{width:38px;padding:2px;flex:none;cursor:pointer}
+textarea.field{resize:vertical;min-height:118px;padding:8px;display:block}
+.field-error{display:block;margin-top:4px;color:var(--ink)}[aria-invalid=true]{border-color:#f15722}
+.row .name,.row label,.flag{overflow-wrap:anywhere}.row .field{max-width:100%}
+#review{position:absolute;inset:0;overflow:auto;padding:24px;background:var(--page);color:var(--ink)}
+#review h2{font-size:18px}#review p{margin:6px 0 16px}
+#review .group{gap:8px;margin-bottom:20px}
+#review .review-status{padding:12px 14px;border-radius:8px;background:var(--on);color:var(--link);font-weight:500}
+body:is([data-view=Map],[data-view=Docs]) :is(#places,.bar,.foot,aside){display:none}
+body:is([data-view=Map],[data-view=Docs]):not(.expanded) .body{grid-template-columns:clamp(206px,18vw,262px) minmax(0,1fr)}
+body[data-view=Docs] #review{border-top:1px solid var(--line)}
+.documentation{max-width:900px;margin:0 auto}
+#review .documentation h3,#review .accessibility h3{font-size:16px;margin:24px 0 8px}
+#review .snippet{border:1px solid var(--line2);border-radius:9px;margin:12px 0;overflow:hidden}
+#review .snippet .group{padding:8px 12px;margin:0}
+.snippet strong{flex:1 1 150px;font-weight:500;overflow-wrap:anywhere}
+.snippet pre{margin:0;padding:16px;border-top:1px solid var(--line);background:var(--rail);color:var(--link);white-space:pre-wrap;overflow-wrap:anywhere;max-height:18em;overflow:auto}
+.props{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.props th,.props td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top}
+.props th{font-weight:500}.props thead{color:var(--muted);background:var(--sunk)}
+.props th span{display:block;font-weight:400}.props th:nth-child(2){width:34%}.props th:nth-child(3){width:19%}
+.props td:first-of-type,.finding code,.pixel-status{color:var(--link)}
+.finding,.visual,.review-entry{padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.visual{padding-top:0;margin-bottom:20px}
+.finding summary{font-weight:500;cursor:pointer}.finding p,.review-entry p{white-space:pre-wrap}
+#review .finding p{margin:6px 0 10px}
+#review button:disabled{opacity:.6;cursor:wait}
+.captures{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#review figure{margin:0;min-width:0}#review figure img{display:block;width:100%;border-radius:6px;border:1px solid var(--line2)}
+#review figcaption{margin-top:5px}
+#review .review-entry{display:grid;gap:14px;grid-template-columns:minmax(100px,32%) minmax(0,1fr)}
+#review .review-entry .group{margin:10px 0}
+#review .review-entry h3{margin:0}
+#review .review-entry p{margin:6px 0}
+#review .review-entry details{grid-column:1/-1}
+.review-entry summary{cursor:pointer}.review-entry blockquote{margin:12px 0;padding-left:14px;border-left:2px solid var(--line2)}
+body[data-view=Map] #review{border-top:1px solid var(--line);container-type:inline-size;background-image:radial-gradient(var(--line) .9px,transparent 1px);background-size:16px 16px}
+.component-graph{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.86fr) minmax(0,1fr);gap:clamp(30px,6cqw,88px);align-items:start;max-width:1160px;margin:24px auto 0}
+.component-graph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--muted);stroke-width:1.25;opacity:.54}
+.branch{display:grid;gap:9px;min-width:0}
+.branch h3{margin:0 0 4px}.map-node{position:relative;border:1px solid var(--line2);border-radius:9px;padding:12px;background:var(--rail);display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;text-align:left}
+button.map-node:hover{border-color:var(--link)}
+.map-node small,.map-node code{color:var(--muted);font-size:12px}
+.map-node code{font-family:"Threadmark Mono",monospace;font-size:11px}
+.map-node strong{font-weight:600;letter-spacing:-.02em}.map-node strong span{color:var(--link)}
+.map-node.origin{margin-top:clamp(42px,calc(50% - 30px),170px);background:var(--on);color:var(--link);border-color:var(--link);text-align:center;padding:18px 10px;box-shadow:0 4px 16px var(--shade)}
+.origin strong{font-size:16px}
+@container (max-width:535px){
+ .component-graph{grid-template-columns:100%;gap:18px}
+ .component-graph svg{display:none}.map-node.origin{grid-row:1;margin-top:0}
+}
+.diff{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed;overflow-wrap:anywhere}
+.diff td,.diff th{padding:10px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.diff td:last-child{color:var(--link);background:var(--on)}
+.diff .swatch{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-2px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--line2)}
+@media(max-width:940px){
+ .app{height:auto;min-height:100%}.body{grid-template-columns:202px minmax(0,1fr)}.list{max-height:720px}
+ aside{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:20px}
+ aside section+section{border:0;padding:0;margin:0}.stage{min-height:360px}
+}
+@media(max-width:660px){
+ .body,body:is([data-view=Map],[data-view=Docs]):not(.expanded) .body{grid-template-columns:minmax(0,1fr)}.list{border-right:0;border-bottom:1px solid var(--line);padding-top:10px}
+ #views .pick{padding:0 6px}.props th,.props td{padding:8px 3px;font-size:12px}
+ .sort{grid-template-columns:1fr 1fr;gap:6px;padding:0 12px 6px}
+ .sort input,.sort select,.sort label{min-width:0}#project{border:0;font-size:11px;line-height:14px;padding-top:0;align-self:center}
+ .names{max-height:125px}.names .head{margin:0}
+ .stage{min-height:340px}.bar,.foot{padding:10px 14px}#widths .pick{padding:0 7px}.bar{gap:8px}
+ aside{display:block;padding:18px}aside section+section{margin-top:24px}#review{padding:14px}
+}
+.expanded .list,.expanded aside,.expanded .tabs,.expanded .foot{display:none}
+.expanded .app{height:100%;grid-template-rows:100%}.expanded .body{grid-template-columns:100%}.expanded .stage{min-height:0}
+.catalog-tile :is(.tabs,.list,aside,main>header,.bar,.foot,#places){display:none!important}
+.catalog-tile :is(.app,.body,main,.stage){display:block!important;width:100%;height:100%;min-height:0;overflow:hidden}
+.catalog-tile .stage{background-image:none!important}
+.catalog-tile .problem{inset:0}
+.variant-row[hidden]{display:none}
+.story-review:not(:empty){margin:10px 0;overflow-wrap:anywhere}
+.story-review pre{white-space:pre-wrap;overflow:auto;max-height:240px}
+.story-review button{margin:6px 6px 0 0}
+.guide-list{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.stage iframe.guide{position:static;width:100%;height:260px;border:1px solid var(--line);border-radius:8px;background:white}
+.tabs select.release{width:auto;min-width:0;max-width:180px;margin-left:auto}
 </style>
 </head>
 <body>
 <div class="app"><nav class="tabs" id="tabs" aria-label="Design system"></nav><div class="body">
-<nav class="list" aria-label="Components"><div class="sort"><select id="library" class="field" aria-label="Library"></select><input id="find" class="field" type="search" aria-label="Find a component" placeholder="Find a component"><label id="sortBox"><span>Group by</span><select id="sort" class="field"></select></label><small class="muted" id="project" role="status"></small></div><div class="names" id="names"></div></nav>
-<main><header><div><h2 id="title"></h2><div class="mono muted" id="where"></div></div><div class="group" id="backgrounds" role="group" aria-label="Background"></div></header>
-<div class="bar"><div class="group" id="places" role="group" aria-label="Shown"></div><div class="group" id="widths" role="group" aria-label="Width"></div></div>
-<div class="stage"><iframe id="frame" title="Live preview"></iframe><div class="problem" id="problem" role="status" hidden><strong></strong><p></p></div></div>
-<div class="foot"><div class="code"><pre class="mono" id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div><div class="muted" id="event" role="status">&nbsp;</div></div></main>
-<aside aria-label="Controls"><section><h3>Controls</h3><div id="controls"></div></section><section id="examplesBox"><h3>From your code</h3><div id="examples"></div></section></aside>
+<nav class="list" aria-label="Components"><div class="sort"><select id="library" class="field" aria-label="Library"></select><input id="find" class="field" type="search" aria-label="Find a component" placeholder="Search components"><label id="sortBox"><span>Group by</span><select id="sort" class="field"></select></label><small class="muted" id="project" role="status"></small></div><div class="names" id="names"></div></nav>
+<main>
+  <header>
+    <div class="identity"><h2 id="title"></h2><div class="mono muted" id="where"></div></div>
+    <div id="views" class="group" role="group" aria-label="Component views">
+      <button type="button" class="pick" aria-pressed="true">Canvas</button>
+      <button type="button" class="pick" aria-pressed="false">Docs</button>
+      <button type="button" class="pick" aria-pressed="false">Map</button>
+      <button type="button" class="pick" aria-pressed="false">Changes</button>
+      <button type="button" class="pick" aria-pressed="false">Accessibility</button>
+      <button type="button" class="pick" aria-pressed="false">Share</button>
+    </div>
+  </header>
+  <div class="group" id="places" role="group" aria-label="Shown"></div>
+  <div class="bar">
+    <div class="group" id="widths" role="group" aria-label="Width"></div>
+    <div class="group" id="backgrounds" role="group" aria-label="Background">
+      <input type="color" id="custom" value="#e8eee9" aria-label="Custom background" title="Custom background">
+      <button class="pick" type="button" id="grid" aria-label="Dot grid" title="Dot grid" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM13 1h3v3h-3zM1 7h3v3H1zM7 7h3v3H7zM13 7h3v3h-3zM1 13h3v3H1zM7 13h3v3H7zM13 13h3v3h-3z"/></svg></button>
+      <button class="pick" type="button" id="expand" aria-label="Expand canvas" title="Expand canvas" aria-pressed="false"><svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 7V2h5m4 0h5v5m0 4v5h-5m-4 0H2v-5"/></svg></button>
+    </div>
+  </div>
+  <div class="stage"><iframe id="frame" title="Live preview"></iframe><div class="problem" id="problem" role="status" hidden><strong></strong><p></p></div><section id="review" hidden aria-label="Component review"></section></div>
+  <div class="foot"><div class="code"><pre class="mono" id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div><div class="muted" id="event" role="status"></div></div>
+</main>
+<aside aria-label="Controls"><section id="stories" hidden><h3><label for="story">Stories</label></h3><select id="story" class="field"></select><small class="muted" id="storySource"></small></section>
+<section id="interactions" hidden><h3>Interactions</h3><span id="interactionStatus" role="status"></span><ol id="steps"></ol>
+<div class="group"><button class="btn" id="rerun">Run again</button><button class="btn" id="debug">Debug</button><button class="btn" id="nextStep" hidden>Next step</button><button class="btn" id="resume" hidden>Continue</button></div></section><section><h3>Variants</h3><div id="variants"></div></section><section><h3>Controls</h3><div id="controls"></div></section><section id="examplesBox"><h3>From your code</h3><div id="examples"></div></section></aside>
 </div></div>
 <script type="module">
 import { drawTabs, followTheme } from "./look.js";
+import { componentMap, comparison, capturePixels } from "./workspace.js";
+import { docs, accessibility, visual, scanAccessibility } from "./checks.js";
+import { library } from "./library.js";
+import { extraControl, variants, sharedState } from "./editor.js";
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const node = document.createElement(tag); for (const [key, value] of Object.entries(props)) key in node ? (node[key] = value) : node.setAttribute(key, value); node.append(...kids); return node; };
 let kinds = [];
-const tabs = () => drawTabs($("tabs"), kinds, "components");
+const release = document.querySelector('meta[name="threadmark-version"]')?.content;
+let releases = [];
+const tabs = () => {
+  drawTabs($("tabs"), kinds, "components");
+  if (!release) return;
+  const picker = el("select", { className: "field release", "aria-label": "Library version" });
+  for (const label of new Set([release, ...releases])) picker.append(el("option", { value: label }, "Version " + label));
+  picker.onchange = () => { location.href = "../" + encodeURIComponent(picker.value) + "/" + location.search + location.hash; };
+  $("tabs").append(picker);
+};
+if (release) fetch("../versions.json").then(r => r.json()).then(info => {
+  releases = info.versions.filter(name => /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(name));
+  tabs();
+}).catch(() => {});
 followTheme(document.documentElement, tabs);
 // Tokens are read on their own, so they never hold up the components.
 fetch("tokens.json").then((response) => response.json()).then((tokens) => { kinds = tokens.kinds.map(({ kind }) => kind); }, () => {}).then(tabs);
-const asked = new URLSearchParams(location.search).get("library");
-const read = async (index) => { const response = await fetch(`data.json${index === undefined ? "" : `?l=${index}`}`); if (!response.ok) throw new Error("not read"); return response.json(); };
+const params = new URLSearchParams(location.search);
+const tile = params.has("tile");
+const testCase = tile ? window.__threadmarkCase : null;
+const asked = params.get("library");
+if (tile) document.body.classList.add("catalog-tile");
+const read = async (index) => {
+  const file = index === undefined ? "data.json" : release ? "data-" + index + ".json" : "data.json?l=" + index;
+  const response = await fetch(file);
+  if (!response.ok) throw new Error("not read");
+  return response.json();
+};
 let data = await read();
 const firstLibrary = data.library;
 if (data.libraries.includes(asked) && data.libraries.indexOf(asked) !== firstLibrary) data = await read(data.libraries.indexOf(asked)).catch(() => data);
-const backgrounds = { White: "#ffffff", Gray: "#f1f5f5", Dark: "#101614" };
+const backgrounds = { White: "#ffffff", Gray: "#edf0ef", Dark: "#19221f" };
+let dotted = true, view = "Canvas";
 const widths = { Fit: null, Phone: 390, Tablet: 768, Desktop: 1280 };
-let current, args, background = "White", timer, place = null, wanted = null, flush = false, width = "Fit", widthChosen = false;
+let current, args, background = null, timer, place = null, wanted = null, flush = false, width = "Fit", widthChosen = false;
+let defaults = {}, locked = [], generated = [];
+let story = null, storyControls = [], requestedExample;
+const storyId = item => item.file + "#" + item.export;
+let teamVariant = "";
+const variantLabel = () => [story?.name, teamVariant || $("variant")?.value].filter(Boolean).join(" · ");
+let clearVariant = () => {};
 
 const words = (name) => name === "children" ? "Content" : name;
-const starting = (component, example = component.examples[0]) => {
+const starting = (component, example = component.examples[0], fromUsage = false) => {
+  if (story && !fromUsage) return { ...defaults };
   const chosen = Object.fromEntries(Object.entries(component.options).filter(([, option]) => option.default !== undefined).map(([name, option]) => [name, option.default]));
-  return { ...component.filler, ...chosen, ...example?.args };
+  const values = { ...component.filler, ...chosen, ...example?.args, ...(story ? {} : defaults) };
+  if (story) return values;
+  for (const name of locked) delete values[name];
+  return values;
 };
-function send(reset) { clearTimeout(timer); $("problem").hidden = true; $("frame").contentWindow.postMessage({ to: "threadmark-preview", args, reset, inside: place, page: flush || isPage(), background: backgrounds[background] }, location.origin); drawCode(); }
+let debugNext = false;
+function interaction(result) {
+  const { status, steps, play } = result;
+  $("interactions").hidden = !play;
+  $("interactions").dataset.result = JSON.stringify(result);
+  $("interactionStatus").textContent = ({ running: "Running…", passed: "Passed", failed: "Failed", paused: "Paused before step" })[status];
+  $("steps").replaceChildren(...steps.map(item => el("li", {}, item.label + " · " + item.status)));
+  $("nextStep").hidden = $("resume").hidden = status !== "paused";
+}
+for (const [id, action] of [["nextStep", "step"], ["resume", "continue"]]) {
+  $(id).onclick = () => $("frame").contentWindow.postMessage({ to: "threadmark-preview", action }, location.origin);
+}
+$("rerun").onclick = () => send(true);
+$("debug").onclick = () => { debugNext = true; send(true); };
+function send(reset) { clearTimeout(timer); delete document.body.dataset.state; $("problem").hidden = true; $("frame").contentWindow.postMessage({ to: "threadmark-preview", args, reset, debug: debugNext, inside: place, page: flush || isPage(), background: "transparent" }, location.origin); debugNext = false; drawCode(); }
 function set(name, value) { args = { ...args, [name]: value }; if (value === "" || value === undefined) delete args[name]; send(); }
 
 // Writes the preview's data back out as the code someone would type.
 const tag = (name) => name.replace(/ \(.*$/, "");
-const inside = (value) => value === undefined || value === null ? undefined : value.$list ? value.$list.map(inside).join("") : typeof value === "object" ? jsx(value) : String(value);
+const inside = (value) => {
+  if (value == null) return undefined;
+  if (value.$list) return value.$list.map(inside).join("");
+  if (isJsx(value)) return jsx(value);
+  if (typeof value === "string" && !/[<>{}&\n]/.test(value)) return value;
+  return `{${written(value)}}`;
+};
 function jsx(value) {
+  if (value.$icon && value.shape) {
+    const svg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="${value.path}" /></svg>`;
+    return value.asComponent ? `({ size = 18, ...props }) => (${svg.replace('width="18" height="18"', 'width={size} height={size} {...props}')})` : svg;
+  }
   if (value.$icon) return value.$icon.path ? `<${value.$icon.path.filter((part) => part !== "default").join(".") || "YourIcon"} />` : "<YourIcon />";
   if (value.$package) value = { ...value, $html: value.$package.path.join(".") };
   if (value.$list) return `<>${inside(value)}</>`;
   const name = value.$html || [tag(value.$component), ...(value.part || [])].join("."), { children, ...props } = value.args;
-  const open = [name, ...Object.entries(props).filter(([, item]) => item !== undefined && item !== false && !item?.$fn).map(([key, item]) => attribute(key, item))].join(" ");
+  const open = [name, ...Object.entries(props).filter(([, item]) => item !== undefined && !item?.$fn).map(([key, item]) => attribute(key, item))].join(" ");
   return children === undefined ? `<${open} />` : `<${open}>${inside(children)}</${name}>`;
 }
 const isJsx = (value) => value && typeof value === "object" && (value.$icon || value.$list || value.$html || value.$component || value.$package);
-const written = (value) => isJsx(value) ? jsx(value) : value?.$fn ? "() => {}" : Array.isArray(value) ? `[${value.map(written).join(", ")}]` : value && typeof value === "object" ? `{ ${Object.entries(value).map(([key, item]) => `${/^[\w$]+$/.test(key) ? key : JSON.stringify(key)}: ${written(item)}`).join(", ")} }` : JSON.stringify(value);
+function written(value) {
+  if (isJsx(value)) return jsx(value);
+  if (value?.$map) return "new Map()";
+  if (value?.$element) return "containerRef.current";
+  if (value?.$image) return "imageBlob";
+  if (value?.$fn) return (value.async ? "async " : "") + "() => " + (value.returns === undefined ? "{}" : "(" + written(value.returns) + ")");
+  if (Array.isArray(value)) return `[${value.map(written).join(", ")}]`;
+  if (value && typeof value === "object") return `{ ${Object.entries(value).map(([key, item]) => `${/^[a-zA-Z_$][\w$]*$/.test(key) ? key : JSON.stringify(key)}: ${written(item)}`).join(", ")} }`;
+  return JSON.stringify(value);
+}
 const attribute = (name, value) => value === true ? name : typeof value === "string" && !value.includes('"') ? `${name}="${value}"` : `${name}={${written(value)}}`;
 
-function drawCode() {
-  const { children, ...props } = args;
-  const inner = children?.$fn ? undefined : inside(children);
-  const parts = Object.entries(props).filter(([name, value]) => value !== undefined && value !== false && !value?.$fn && !value?.$icon && String(current.options[name]?.default) !== String(value))
-    .map(([name, value]) => attribute(name, value));
-  const open = [tag(current.name), ...parts].join(" ");
-  $("code").textContent = inner ? `<${open}>${inner}</${tag(current.name)}>` : `<${open} />`;
+// Generated service methods are runtime examples. Copy a reference to the
+// app's service instead of serializing the synthetic responses into JSX.
+function sampleService(name, value) {
+  return value && typeof value === "object" && /^[A-Za-z_$][\w$]*$/.test(name) &&
+    current.controls.some((control) => control.name === name && control.inferred && control.kind === "object") &&
+    Object.values(value).some((item) => item?.$fn && item.async);
 }
+function markup(children, props) {
+  const { framework, selector } = current;
+  const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;").replaceAll("{","&#123;").replaceAll("}","&#125;");
+  const attributes = [];
+  for (const [name,value] of Object.entries(props)) {
+    if (value == null || !current.controls.some(control => control.name === name)) continue;
+    if (framework === "web-components" && typeof value === "boolean") {
+      if (value) attributes.push(name);
+    } else if (typeof value === "string" || framework === "web-components") {
+      attributes.push(name+'="'+escape(value)+'"');
+    } else if (framework === "svelte") {
+      attributes.push(name+"={"+JSON.stringify(value)+"}");
+    } else {
+      const binding = framework === "vue" ? ":"+name : "["+name+"]";
+      attributes.push(binding+'="'+escape(JSON.stringify(value))+'"');
+    }
+  }
+  return "<"+[selector,...attributes].join(" ")+">"+escape(children ?? "")+"</"+selector+">";
+}
+function snippet({ children, ...props }) {
+  if (current.framework) return markup(children,props);
+  const inner = children?.$fn ? undefined : inside(children);
+  const parts = Object.entries(props).filter(([name, value]) => value !== undefined && (!value?.$fn || value.mode || current.controls.some((control) => control.name === name && control.required)) && (!value?.$icon || value.shape) && current.options[name]?.default !== value)
+    .map(([name, value]) => sampleService(name, value) ? `${name}={${name}}` : value?.$fn ? `${name}={() => ${["true", "false"].includes(value.mode) ? value.mode : "{}"}}` : attribute(name, value));
+  const open = [tag(current.name), ...parts].join(" ");
+  return inner ? `<${open}>${inner}</${tag(current.name)}>` : `<${open} />`;
+}
+function drawCode() { $("code").textContent = snippet(args); }
 function drawControls() {
   const rows = [];
-  for (const [name, option] of Object.entries(current.options)) {
-    const values = Object.entries(option.values);
+  const options = { ...current.options };
+  const hidden = new Set(locked);
+  for (const { name, choices, hidden: skip } of storyControls) {
+    if (skip) hidden.add(name);
+    else if (choices) options[name] = { choices, values: current.options[name]?.values || {} };
+  }
+  const controls = current.controls.filter(item => !hidden.has(item.name) && !Object.hasOwn(options, item.name));
+  for (const [name, value] of Object.entries(defaults)) {
+    if (value == null || hidden.has(name) || options[name] || current.flags[name]) continue;
+    const existing = controls.findIndex((control) => control.name === name);
+    if (existing !== -1 && !controls[existing].inferred) continue;
+    const kind = Array.isArray(value) ? "array" : typeof value === "string" ? "text" : typeof value === "boolean" ? "flag" : typeof value;
+    if (existing === -1) controls.push({ name, kind });
+    else if (controls[existing].kind !== "color") controls[existing] = { name, kind };
+  }
+  for (const [name, option] of Object.entries(options)) {
+    if (hidden.has(name)) continue;
+    const values = option.choices ?? Object.keys(option.values);
+    const label = (value) => typeof value === "string" && values.includes(Number(value)) ? JSON.stringify(value) : String(value);
     if (values.length > 8) {
-      const select = el("select", { className: "field", id: `c-${name}` }, ...values.map(([value]) => el("option", { value }, value)));
-      select.value = args[name] ?? ""; select.onchange = () => set(name, select.value);
+      const select = el("select", { className: "field", id: `c-${name}` }, ...values.map((value) => el("option", { value: label(value) }, label(value))));
+      select.selectedIndex = values.indexOf(args[name]);
+      select.onchange = () => set(name, values[select.selectedIndex]);
       rows.push(el("div", { className: "row" }, el("label", { htmlFor: `c-${name}` }, name), select));
-    } else rows.push(el("div", { className: "row" }, el("div", { className: "name" }, name), el("div", { className: "group", role: "group", "aria-label": name }, ...values.map(([value, uses]) => {
-      const button = el("button", { type: "button", className: "pick", title: `Used ${uses} times` }, value, el("i", {}, String(uses)));
-      button.setAttribute("aria-pressed", String(args[name]) === value);
-      button.onclick = () => { set(name, value); drawControls(); };
+    } else rows.push(el("div", { className: "row" }, el("div", { className: "name" }, name), el("div", { className: "group", role: "group", "aria-label": name }, ...values.map((value) => {
+      const uses = option.values[value] ?? 0;
+      const button = el("button", { type: "button", className: "pick", title: `Used ${uses} times` }, label(value), el("i", {}, String(uses)));
+      button.setAttribute("aria-pressed", args[name] === value);
+      button.onclick = () => {
+        set(name, value);
+        for (const other of button.parentElement.children) other.setAttribute("aria-pressed", other === button);
+      };
       return button;
     }))));
   }
-  for (const control of current.controls.filter(({ kind }) => kind === "text" || kind === "number")) {
+  for (const control of controls.filter(({ kind }) => kind === "text" || kind === "number")) {
+    if (locked.includes(control.name)) continue;
     if (typeof args[control.name] === "object" && args[control.name] !== null) continue;
-    const input = el("input", { className: "field", id: `c-${control.name}`, type: control.kind === "number" ? "number" : "text", value: args[control.name] ?? "" });
+    const input = el("input", { className: "field", id: `c-${control.name}`, type: control.kind === "number" ? "number" : "text", value: args[control.name] ?? "", placeholder: String(control.default ?? "") });
     input.oninput = () => set(control.name, control.kind === "number" && input.value !== "" ? Number(input.value) : input.value);
     rows.push(el("div", { className: "row" }, el("label", { htmlFor: `c-${control.name}` }, words(control.name)), input));
   }
-  for (const name of [...Object.keys(current.flags), ...current.controls.filter(({ kind }) => kind === "flag").map((item) => item.name)]) {
-    const input = el("input", { type: "checkbox", checked: args[name] === true });
+  for (const name of new Set([...Object.keys(current.flags), ...controls.filter(({ kind }) => kind === "flag").map((item) => item.name)])) {
+    if (hidden.has(name) || Object.hasOwn(options, name)) continue;
+    const input = el("input", { type: "checkbox", checked: (args[name] ?? current.controls.find((item) => item.name === name)?.default) === true });
     input.onchange = () => set(name, input.checked);
     rows.push(el("label", { className: "flag" }, name, input));
   }
+  for (const control of controls) {
+    if (locked.includes(control.name)) continue;
+    if (sampleService(control.name, args[control.name])) {
+      rows.push(el("p", { className: "muted" }, "The preview supplies sample methods for " + control.name + ". Pass your own object when using the JSX."));
+      continue;
+    }
+    const row = extraControl(control, args[control.name], (value) => set(control.name, value));
+    if (row) rows.push(row);
+  }
+  if (controls.some((control) => control.inferred)) rows.push(el("p", { className: "muted" }, "Some controls use sample values inferred from the code."));
+  const supplied = locked.filter((key) => !generated.includes(key));
+  if (supplied.length) rows.push(el("p", { className: "muted" }, "The project supplies " + supplied.join(", ") + " separately from the JSX."));
+  if (generated.length) rows.push(el("p", { className: "muted" }, "The preview generated a local sample replay for " + generated.join(", ") + "."));
   $("controls").replaceChildren(...(rows.length ? rows : [el("p", { className: "muted" }, "This one has nothing to change.")]));
 }
 function drawExamples() {
-  $("examplesBox").hidden = !current.examples.length;
+  $("examplesBox").hidden = Boolean(story) || !current.examples.length;
   $("examples").replaceChildren(...current.examples.map((example) => {
     const { children, ...rest } = example.args;
     const button = el("button", { type: "button", className: "ex" }, el("b", {}, String([children, rest.label, rest.title, rest.name].find((item) => typeof item === "string") ?? (Object.entries(rest).map(([key, value]) => `${key}: ${typeof value === "object" ? "…" : value}`).join(", ") || "Content only"))), el("span", { className: "muted" }, `${example.file.split("/").pop()}:${example.line}`));
-    button.onclick = () => { args = starting(current, example); drawControls(); send(true); };
+    button.onclick = () => { teamVariant = ""; clearVariant(); args = starting(current, example); drawControls(); send(true); };
     return button;
   }));
 }
 const WAYS = { folder: "Folder", file: "File", name: "Name", type: "Type", page: "Page", use: "Most used" };
-let sort = localStorage.getItem("group-by") || "auto";
+let sort = "auto";
+try { sort = localStorage.getItem("group-by") || sort; } catch { /* Storage can be blocked in the dashboard frame. */ }
 const toggled = new Map();
 const sorted = () => data.groups.ways[sort] ?? data.groups.ways[data.groups.auto];
 function drawLibrary() {
@@ -139,7 +422,7 @@ function drawNames() {
     const isPart = items?.some((other) => component.name.startsWith(`${data.components[other].name}.`));
     const button = el("button", { type: "button", className: isPart ? "part" : "" }, el("span", {}, component.name), el("span", {}, String(component.uses)));
     button.dataset.index = index;
-    button.onclick = () => open(component);
+    button.onclick = () => open(component, ["Docs", "Share", "Accessibility"].includes(view) ? view : "Canvas");
     return [button];
   };
   const groups = sorted();
@@ -172,11 +455,12 @@ async function show(index) {
   $("find").value = "";
   drawLibrary(); current = undefined; drawNames(); open(data.components[0]);
 }
-function problem(title, text) { clearTimeout(timer); $("problem").hidden = false; $("problem").querySelector("strong").textContent = title; $("problem").querySelector("p").textContent = text; }
+function problem(title, text) { if (view === "Changes") renderView("Canvas"); clearTimeout(timer); delete document.body.dataset.state; $("problem").hidden = false; $("problem").querySelector("strong").textContent = title; $("problem").querySelector("p").textContent = text; }
 // Headers, footers and layouts get a page to sit in. Everything else sits in the middle.
 const isPage = () => { const name = place?.at(-1).name ?? current.name; return data.components.find((item) => item.name === name)?.pagePart || false; };
 function layout() {
-  const stage = $("frame").parentElement, wide = widths[width], scale = wide ? Math.min(1, stage.clientWidth / wide) : 1, frame = $("frame").style;
+  const stage = $("frame").parentElement, wide = testCase?.fixed ? null : widths[width], scale = wide ? Math.min(1, stage.clientWidth / wide) : 1, frame = $("frame").style;
+  $("frame").classList.toggle("device", Boolean(wide));
   frame.width = wide ? `${wide}px` : "100%"; frame.height = `${100 / scale}%`; frame.transform = scale < 1 ? `scale(${scale})` : "";
   frame.left = wide ? `${Math.max(0, (stage.clientWidth - wide * scale) / 2)}px` : "0";
 }
@@ -186,44 +470,351 @@ function choose(box, entries, chosen, pick) {
 function drawView() {
   choose($("widths"), Object.keys(widths).map((name) => [name, name]), width, (name) => { width = name; widthChosen = true; place = wanted; drawView(); send(true); });
   // One choice per parent, by the outermost name people would recognise.
-  const named = new Map(current.inside.map((chain) => [chain.map(({ name }) => name).slice(0, 2).join(" in "), chain]));
+  const named = new Map((story ? [] : current.inside).map((chain) => [chain.map(({ name }) => name).slice(0, 2).join(" in "), chain]));
   choose($("places"), named.size ? [["On its own", null], ...[...named].map(([name, chain]) => [`In ${name}`, chain])] : [], place, (chain) => { place = wanted = chain; if (!widthChosen) width = isPage() ? "Desktop" : "Fit"; drawView(); send(true); });
   layout();
 }
-new ResizeObserver(layout).observe($("frame").parentElement);
-function open(component) {
-  current = component; place = component.insideFirst ? component.inside[0] : null; widthChosen = false; flush = false; width = isPage() ? "Desktop" : "Fit"; wanted = place; delete document.body.dataset.state; drawView(); args = starting(component);
+new ResizeObserver(() => {
+  layout();
+  if (view === "Changes") renderView(view);
+}).observe($("frame").parentElement);
+function open(component, mode = "Canvas", selected = null, example) {
+  teamVariant = "";
+  story = selected;
+  $("interactions").hidden = true;
+  delete $("interactions").dataset.result;
+  storyControls = [];
+  requestedExample = example;
+  $("stories").hidden = !component.stories?.length;
+  $("story").replaceChildren(el("option", { value: "" }, "Automatic preview"),
+    ...(component.stories || []).map(item => el("option", { value: storyId(item), title: item.file },
+      item.title + " / " + item.name + (item.format === "csf" ? " · Storybook" : ""))));
+  $("story").value = story ? storyId(story) : "";
+  $("storySource").textContent = story ? story.file + ":" + story.line : "Choose a story to load its code in the canvas.";
+  $("story").onchange = () => open(component, "Canvas", component.stories.find(item => storyId(item) === $("story").value));
+  clearTimeout(timer);
+  defaults = {}; locked = []; generated = [];
+  $("variants").replaceChildren();
+  current = component; place = !story && component.insideFirst ? component.inside[0] : null; widthChosen = false; flush = false; width = isPage() ? "Desktop" : "Fit"; wanted = place; delete document.body.dataset.state; drawView(); args = starting(component);
   const here = new URL(location.href);
   if (data.library === firstLibrary) here.searchParams.delete("library"); else here.searchParams.set("library", data.libraries[data.library]);
+  if (story) here.searchParams.set("story", storyId(story)); else here.searchParams.delete("story");
+  if (story || here.searchParams.has("file")) here.searchParams.set("file", component.file);
   here.hash = encodeURIComponent(component.name);
   history.replaceState(null, "", here);
-  $("title").textContent = component.name; $("where").textContent = `${component.file}:${component.line}`; $("event").textContent = "\u00a0"; $("problem").hidden = true;
-  $("frame").src = `frame?l=${data.library}&c=${data.components.indexOf(component)}`;
+  tabs();
+  $("title").textContent = component.name; $("where").textContent = (component.framework ? component.docs.summary + " · " : "") + `${component.file}:${component.line}`;  $("event").textContent = ""; $("problem").hidden = true;
+  const index = data.components.indexOf(component);
+  $("frame").src = release ? "frame-" + data.library + "-" + index + (story ? "-" + component.stories.indexOf(story) : "") + ".html"
+    : `frame?l=${data.library}&c=${index}` + (story ? "&story=" + component.stories.indexOf(story) : "");
   timer = setTimeout(() => problem("This is taking a while", "The preview hasn't answered yet."), 20000);
   markCurrent(); drawControls(); drawExamples(); drawCode();
+  renderView(mode); announce();
+}
+function snapshot() {
+  if ($("controls").querySelector("[aria-invalid=true]")) return null;
+  return { args, width, background, dotted, parent: place?.map(({ name, slot }) => [name, slot]) ?? null };
+}
+function restore(saved) {
+  teamVariant = "";
+  args = saved ? { ...saved.args } : starting(current);
+  for (const key of locked) delete args[key];
+  place = wanted = saved ? current.inside.find((chain) => JSON.stringify(chain.map(({ name, slot }) => [name, slot])) === JSON.stringify(saved.parent)) ?? null : !story && current.insideFirst ? current.inside[0] : null;
+  widthChosen = Boolean(saved && Object.hasOwn(widths, saved.width));
+  width = widthChosen ? saved.width : isPage() ? "Desktop" : "Fit";
+  flush = false;
+  background = saved && (Object.hasOwn(backgrounds, saved.background) || /^#[a-f0-9]{6}$/i.test(saved.background)) ? saved.background : "White";
+  dotted = saved?.dotted ?? true;
+  paint();
+  $("event").textContent = "";
+  drawControls(); drawView(); send(true);
 }
 addEventListener("message", ({ data: message, origin, source }) => {
   if (origin !== location.origin || source !== $("frame").contentWindow || message?.from !== "threadmark-preview") return;
-  if (message.type === "ready") send(true);
-  if (message.type === "ok") { clearTimeout(timer); $("problem").hidden = true; document.body.dataset.state = "ok"; if (message.sized) $("event").textContent = "It fills whatever holds it, so here it sits in a 240 × 160 box."; }
+  if (message.type === "interaction") interaction(message.interaction);
+  if (message.type === "ready") {
+    // The workspace theme can differ from the component's own color scheme.
+    // Use its scheme for the initial canvas, preserving later user choices.
+    if (!background) {
+      const root = $("frame").contentDocument.documentElement;
+      const scheme = getComputedStyle(root).colorScheme.split(" ");
+      const dark = scheme.includes("dark") &&
+        (!scheme.includes("light") || matchMedia("(prefers-color-scheme: dark)").matches);
+      const theme = testCase?.theme ?? (dark ? "dark" : "light");
+      background = theme === "dark" ? "Dark" : "White";
+    }
+    paint();
+    defaults = message.defaults; locked = message.locked; generated = message.generated || [];
+    clearVariant = variants($("variants"), story ? data.projectId + ":" + storyId(story) : data.projectId, current, snapshot, restore, () => { teamVariant = ""; },
+      { story: story ? storyId(story) : "", token: data.writeToken, index: data.components.indexOf(current), library: data.library });
+    storyControls = message.storyControls || [];
+    if (testCase?.state) {
+      const state = testCase.state;
+      if (state.parent && !current.inside.some(chain => JSON.stringify(chain.map(({name, slot}) => [name, slot])) === JSON.stringify(state.parent))) {
+        return problem("Saved parent is missing", "Export the updated variant and check again.");
+      }
+      restore(state);
+    } else {
+      args = starting(current, requestedExample); requestedExample = undefined; drawControls(); send(true);
+    }
+  }
+  if (message.type === "ok") {
+    clearTimeout(timer); $("problem").hidden = true; document.body.dataset.state = "ok";
+    if (["Changes", "Accessibility"].includes(view) || (view === "Docs" && !$("guide"))) renderView(view);
+    if (message.sized) $("event").textContent = "It fills whatever holds it, so here it sits in a 240 × 160 box.";
+  }
   if (message.type === "wide" && !widthChosen && width === "Fit") { width = "Desktop"; flush = true; drawView(); send(); }
   if (message.type === "hidden") {
     const next = current.inside[current.inside.indexOf(place) + 1];
     if (next && !widthChosen) place = next; else { place = null; if (!widthChosen) width = isPage() ? "Desktop" : "Fit"; $("event").textContent = "It doesn't show inside its parent at this width, so this is it on its own."; }
     drawView(); send(true);
   }
+  // A desktop-only component can be hidden at the sidebar's available width.
+  // Retry a real desktop layout once, never override a selected CI viewport.
+  if (message.type === "empty" && message.hidden && !story && !widthChosen && !testCase?.fixed && width === "Fit") {
+    width = "Desktop"; drawView(); send(true); return;
+  }
   if (message.type === "empty") problem("Nothing to show yet", "It ran without errors but drew nothing. It may need data, or something else on the page to open it.");
   if (message.type === "error") problem("This one needs more to run", message.message);
   if (message.type === "event") $("event").textContent = message.text;
   if (message.type === "args") { args = { ...args, ...message.args }; drawControls(); drawCode(); }
 });
-$("backgrounds").append(...Object.keys(backgrounds).map((name) => { const button = el("button", { type: "button", className: "pick" }, name); button.setAttribute("aria-pressed", name === background); button.onclick = () => { background = name; for (const item of $("backgrounds").children) item.setAttribute("aria-pressed", item === button); send(); }; return button; }));
+function paint() {
+  if (!background) return;
+  const color = backgrounds[background] || background;
+  const stage = $("frame").parentElement;
+  // Unstyled light thumbnails have transparent margins in existing RGBA
+  // baselines. A dark canvas or an explicitly chosen paper needs its color.
+  const transparent = tile && background === "White" && !testCase?.theme && !testCase?.state?.background;
+  stage.style.backgroundColor = transparent ? "transparent" : color;
+  stage.classList.toggle("dotted", dotted);
+  const [r, g, b] = color.match(/[a-f0-9]{2}/gi).map(hex => parseInt(hex, 16));
+  stage.style.setProperty("--dot", r * .299 + g * .587 + b * .114 < 125 ? "#ffffff36" : "#1b383023");
+  // A browser can make a transparent frame opaque when its color scheme
+  // differs from the workspace. Paint the paper inside the frame too.
+  const root = $("frame").contentDocument?.documentElement;
+  if (root) {
+    const paper = getComputedStyle(stage);
+    root.style.background = paper.background;
+    // Keep the editor grid separate from the selected canvas color. The
+    // accessibility check can then measure text on the actual paper.
+    if (dotted && paper.backgroundImage !== "none")
+      root.style.backgroundImage = "var(--threadmark-canvas-grid, " + paper.backgroundImage + ")";
+  }
+  for (const button of $("backgrounds").querySelectorAll(".tone")) button.setAttribute("aria-pressed", button.title === background);
+  $("grid").setAttribute("aria-pressed", dotted);
+  $("custom").classList.toggle("chosen", !backgrounds[background]);
+  if (!backgrounds[background]) $("custom").value = background;
+  if (view === "Changes" || view === "Accessibility") renderView(view);
+}
+for (const [name, color] of Object.entries(backgrounds)) {
+  const button = el("button", { type: "button", className: "tone", title: name, "aria-label": name });
+  button.style.background = color;
+  button.onclick = () => { background = name; paint(); };
+  $("backgrounds").insertBefore(button, $("custom"));
+}
+$("custom").oninput = () => { background = $("custom").value; paint(); };
+$("grid").onclick = () => { dotted = !dotted; paint(); };
+$("expand").onclick = () => {
+  const expanded = document.body.classList.toggle("expanded");
+  $("expand").setAttribute("aria-pressed", expanded);
+  $("expand").title = expanded ? "Exit expanded canvas" : "Expand canvas";
+  $("expand").setAttribute("aria-label", $("expand").title);
+};
+addEventListener("keydown", event => {
+  if (event.key === "Escape" && document.body.classList.contains("expanded")) $("expand").click();
+});
+
+async function followComponent(entry) {
+  const library = data.libraries.indexOf(entry.library ?? "Shared across the app");
+  const panel = $("review");
+  const selected = current;
+  try {
+    const next = library === data.library ? data : await read(library);
+    if (selected !== current || view !== "Map") return;
+    const target = next.components.find(item => item.file === entry.file && item.line === entry.line);
+    if (!target) throw Error();
+    data = next;
+    $("find").value = "";
+    drawLibrary(); drawNames(); open(target, "Map");
+  } catch {
+    panel.append(el("p", { role: "status" }, "This component has no separate preview."));
+  }
+}
+addEventListener("message", ({ source, origin, data: message }) => {
+  const guide = $("guide");
+  if (guide && origin === location.origin && source === guide.contentWindow && message?.from === "threadmark-docs" && Number.isFinite(message.height)) {
+    guide.style.height = Math.min(8000, Math.max(120, message.height + 4)) + "px";
+  }
+});
+function authoredDocs(panel) {
+  if (!data.guides?.length) return;
+  const links = el("nav", { className: "guide-list", "aria-label": "Guides" });
+  const article = el("div", {});
+  const own = current.file.replace(/\.[^.]+$/, ".mdx");
+  let chosen = data.guides.indexOf(own);
+  const show = index => {
+    for (const item of links.children) item.setAttribute("aria-pressed", item.value === String(index));
+    if (index < 0) return article.replaceChildren();
+    const src = release ? "guide-" + index + ".html" : "guide?id=" + index;
+    article.replaceChildren(el("iframe", { id:"guide", className:"guide", title:data.guides[index], src }));
+  };
+  links.append(el("button", { className:"pick", value:"-1", onclick:() => show(-1) }, "Reference"));
+  data.guides.forEach((file, i) => {
+    const label = file.split("/").pop().replace(/(?:\.threadmark)?\.mdx$/i,"").replace(/[-_]/g," ");
+    if (label === current.name && file.startsWith(current.file.slice(0, current.file.lastIndexOf("/") + 1))) chosen = i;
+    links.append(el("button", { className:"pick", title:file, value:String(i), onclick:() => show(i) }, label));
+  });
+  panel.querySelector(".documentation h2").after(links, article);
+  show(chosen);
+}
+let disconnectMap;
+function renderView(mode) {
+  disconnectMap?.();
+  disconnectMap = undefined;
+  view = mode;
+  document.body.dataset.view = mode;
+  // Keep the exit control reachable even when the canvas toolbar is hidden.
+  if (mode === "Map" || mode === "Docs") $("views").after($("expand"));
+  else $("backgrounds").append($("expand"));
+  for (const item of $("views").children) item.setAttribute("aria-pressed", item.textContent === mode);
+  const panel = $("review");
+  panel.hidden = mode === "Canvas";
+  $("frame").inert = !panel.hidden;
+  panel.replaceChildren();
+  panel.scrollTop = 0;
+  if (mode === "Map") disconnectMap = componentMap(panel, current, followComponent);
+  if (mode === "Docs") docs(panel, current, snippet(args), source => snippet(starting(current, source, true)), source => {
+    renderView("Canvas");
+    if (source && story) return open(current, "Canvas", null, source);
+    if (source) { teamVariant = ""; clearVariant(); args = starting(current, source); drawControls(); send(true); }
+  });
+  if (mode === "Docs") authoredDocs(panel);
+  if (mode === "Accessibility") accessibility(panel, $("frame"));
+  if (mode === "Changes") {
+    const key = [data.projectId, current.file, current.name, width, ...(story ? [storyId(story)] : [])];
+    const variant = variantLabel();
+    const layoutCheck = el("section");
+    panel.append(layoutCheck);
+    comparison(layoutCheck, key, $("frame"), variant);
+    visual(panel, $("frame"), [...key, variant, place?.map(step => [step.name, step.slot])]);
+  }
+  if (mode === "Share") library(panel, data.projectId, current, $("frame"), () => variantLabel() || "Default");
+}
+for (const item of $("views").children) item.onclick = () => {
+  if (team && item.textContent === "Changes") {
+    parent.postMessage({ ...selection(), type: "changes" }, dashboard);
+  } else renderView(item.textContent);
+};
+// The dashboard supplies its own origin in the theme handshake. Do not
+// broadcast filenames to arbitrary parents or send any component values.
+let dashboard, team = false, capturing = false;
+// Applying a variant redraws the controls before the nested frame renders.
+// Do not report success or read pixels from the previous component state.
+async function waitForCanvas(target, timeout = 14000) {
+  const end = Date.now() + timeout;
+  while (target === current && document.body.dataset.state !== "ok" && $("problem").hidden && Date.now() < end)
+    await new Promise(done => setTimeout(done, 50));
+  if (target !== current || document.body.dataset.state !== "ok") throw Error("The component did not finish rendering.");
+}
+const selection = () => ({ from: "threadmark-components", type: "selection", id: data.projectId, name: current.name, file: current.file });
+function announce() {
+  if (dashboard && current) parent.postMessage(selection(), dashboard);
+}
+addEventListener("message", async event => {
+  if (parent === window || event.source !== parent || event.data?.to !== "threadmark-components") return;
+  if (!["https://app.usethreadmark.com", "https://app-production-3a5f.up.railway.app"].includes(event.origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(event.origin)) return;
+  if (event.data.type === "catalog") {
+    if (!team || event.origin !== dashboard || !event.data.request) return;
+    const reply = { from: "threadmark-components", type: "catalog", id: data.projectId, request: event.data.request };
+    try {
+      const entries = [];
+      for (const [i, library] of data.libraries.entries()) {
+        const list = i === data.library ? data : await read(i);
+        for (const { file, name, line, uses, relations } of list.components) {
+          entries.push({ file, name, uses, library, ...(event.data.studio ? { line, relations } : {}) });
+        }
+      }
+      if (event.data.studio) {
+        const { kinds } = await (await fetch("tokens.json")).json();
+        reply.tokens = kinds.flatMap(entry => [
+          ...(entry.items || []), ...(entry.loose || []), ...(entry.groups || []).flatMap(group => group.items),
+          ...(entry.styles || []).flatMap(style => Object.values(style.parts))
+        ].map(token => ({ ...token, kind:entry.kind })));
+        reply.adoption = data.adoption;
+      }
+      parent.postMessage({ ...reply, entries }, dashboard);
+    } catch { parent.postMessage(reply, dashboard); }
+    return;
+  }
+  if (["read-state","apply-state","inspect-accessibility"].includes(event.data.type)) {
+    const {type, request, file, name, settings, title} = event.data;
+    if (!team || event.origin !== dashboard || !current || !request || file !== current.file || name !== current.name) return;
+    const target = current, reply = { ...selection(), type, request };
+    try {
+      if (type === "inspect-accessibility") {
+        await waitForCanvas(target);
+        const result = await scanAccessibility($("frame"));
+        // Never send DOM excerpts, selectors or text from the inspected app.
+        const summary = rule => ({ id:rule.id, help:rule.help, count:rule.nodes.length, impact:rule.impact });
+        reply.report = { rules: result.violations.map(summary), review: result.incomplete.map(summary),
+          incomplete: result.incomplete.length, passed: result.passes.length };
+      } else {
+        if (document.body.dataset.state !== "ok" || !snapshot()) throw Error("Wait for a valid canvas before using variants.");
+        const apply = type === "apply-state";
+        const result = sharedState(current, defaults, locked, starting(current), snapshot(), story ? storyId(story) : "", apply ? settings : null);
+        if (apply) {
+          clearVariant(); renderView("Canvas"); restore(result);
+          teamVariant = title ? "Team · " + title : "";
+          $("event").textContent = teamVariant || "Default controls restored.";
+          await waitForCanvas(target, 5500);
+        } else Object.assign(reply, result);
+      }
+    } catch (error) { reply.error = error.message; }
+    if (current === target) parent.postMessage(reply, dashboard);
+    return;
+  }
+  if (event.data.type === "capture") {
+    if (!team || event.origin !== dashboard || capturing || !current || !event.data.request) return;
+    const reply = { ...selection(), type: "pixels", request: event.data.request };
+    const target = current, frame = $("frame");
+    capturing = true;
+    try {
+      await waitForCanvas(target);
+      const preset = width, variant = variantLabel();
+      const snapshot = await capturePixels(frame, widths[preset] || 960, 640, event.data.design === true);
+      if (target !== current || preset !== width || variant !== variantLabel()) throw Error();
+      parent.postMessage({ ...reply, snapshot: { ...snapshot, preset, variant } }, dashboard);
+    } catch {
+      parent.postMessage(reply, dashboard);
+    } finally {
+      capturing = false;
+      layout();
+    }
+    return;
+  }
+  if (!["light","dark"].includes(event.data.theme)) return;
+  dashboard = event.origin;
+  team = event.data.teamReviews === true;
+  announce();
+});
 $("find").oninput = drawNames;
-$("sort").onchange = () => { sort = $("sort").value; localStorage.setItem("group-by", sort); drawNames(); };
+$("sort").onchange = () => {
+  sort = $("sort").value;
+  try { localStorage.setItem("group-by", sort); } catch { /* Keep the choice in memory. */ }
+  drawNames();
+};
 $("library").onchange = () => show(Number($("library").value));
 drawLibrary(); drawNames();
+if (window !== parent) parent.postMessage({ from: "threadmark-components", type: "ready" }, "*");
 $("copy").onclick = async () => { let done = true; try { await navigator.clipboard.writeText($("code").textContent); } catch { done = false; } $("copy").textContent = done ? "Copied" : "Couldn't copy"; setTimeout(() => ($("copy").textContent = "Copy"), 1600); };
-open(data.components.find(({ name }) => name === decodeURIComponent(location.hash.slice(1))) || data.components[0]);
+const requested = data.components.find(({ name, file }) => name === decodeURIComponent(location.hash.slice(1)) && (!params.has("file") || params.get("file") === file));
+if (params.has("file") && !requested) problem("Component unavailable", "Refresh the library to find its new location.");
+else if (params.has("story")) {
+  const selected = requested?.stories?.find(item => storyId(item) === params.get("story"));
+  if (selected) open(requested, "Canvas", selected);
+  else problem("Story unavailable", "Check the story file and export. For Storybook stories, include --storybook when starting or building the preview.");
+} else open(requested || data.components[0]);
 </script>
 </body>
 </html>

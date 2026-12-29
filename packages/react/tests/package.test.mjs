@@ -95,6 +95,17 @@ async function collectBuiltModuleGraph(entryUrl) {
   return { files, bareImports };
 }
 
+test("the standalone overlay has no React peer imports or type dependencies", async () => {
+  const { mountThreadmark } = await import("threadmark-react/overlay");
+  assert.throws(() => mountThreadmark({ projectKey: "example" }), /in the browser/);
+  const { bareImports } = await collectBuiltModuleGraph(resolvePackagePath("./dist/overlay.js"));
+  assert.deepEqual([...bareImports].filter(name => /^react(?:-dom)?(?:\/|$)/.test(name)), []);
+  for (const file of ["overlay.d.ts", "overlay-types.d.ts"]) {
+    const declarations = await readFile(resolvePackagePath("./dist/" + file), "utf8");
+    assert.doesNotMatch(declarations, /from "react"|ReactElement|ReactPortal/);
+  }
+});
+
 test("the tours entry exposes exactly the documented player API", async () => {
   const tours = await import("threadmark-react/tours");
   const sdk = await import("threadmark-react");
@@ -224,6 +235,13 @@ test("the built bin scans components, and its parser never reaches the browser b
     const { files } = await collectBuiltModuleGraph(resolvePackagePath(entry));
     assert.ok(![...files.values()].some(hasParser), `${entry} contains the parser`);
   }
+});
+
+test("the packaged capture entry provides the version capture and masking tools used by Cloud", async () => {
+  const capture = await import("../dist/capture.js");
+  assert.equal(typeof capture.captureVersion, "function");
+  assert.equal(typeof capture.scrubReplayText, "function");
+  assert.match(capture.CAPTURE_PRIVATE_SELECTOR, /data-threadmark-sensitive/);
 });
 
 test("an app using the tour player ships under 13 KB minified and gzipped", async () => {
@@ -479,6 +497,20 @@ test("npm pack includes the runtime artifact and excludes implementation sources
       "dist/index.d.ts",
       "dist/preview/page.html",
       "dist/preview/frame.js",
+      "dist/preview/args.js",
+      "dist/preview/guide-dom.js",
+      "dist/preview/guide-react.js",
+      "dist/preview/native.js",
+      "dist/preview/story.js",
+      "dist/overlay.js",
+      "dist/overlay.d.ts",
+      "dist/overlay-types.d.ts",
+      "dist/preview/editor.js",
+      "dist/preview/workspace.js",
+      "dist/preview/checks.js",
+      "dist/preview/library.js",
+      "dist/preview/library.html",
+      "dist/preview/geist-500.woff2",
       "dist/preview/tokens-page.js",
       "dist/preview/look.js",
       "dist/preview/look.css",

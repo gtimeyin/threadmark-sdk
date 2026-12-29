@@ -1,0 +1,41 @@
+{
+  "format": "threadmark.variants/1",
+  "items": [
+    {
+      "name": "TourAction",
+      "file": "src/ui/Labels.jsx",
+      "story": "",
+      "variant": "First visit",
+      "state": {
+        "args": {
+          "children": "Start exploring",
+          "onClick": {
+            "$fn": true
+          }
+        },
+        "width": "Fit",
+        "background": "White",
+        "dotted": true,
+        "parent": null
+      }
+    },
+    {
+      "name": "TourAction",
+      "file": "src/ui/Labels.jsx",
+      "story": "",
+      "variant": "Returning",
+      "state": {
+        "args": {
+          "children": "Resume tour",
+          "onClick": {
+            "$fn": true
+          }
+        },
+        "width": "Fit",
+        "background": "White",
+        "dotted": true,
+        "parent": null
+      }
+    }
+  ]
+}

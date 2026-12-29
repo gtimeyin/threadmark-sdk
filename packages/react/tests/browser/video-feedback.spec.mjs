@@ -355,21 +355,38 @@ test("a running recording ignores Escape; the review asks before Retake or Delet
 });
 
 test("a 3-2-1 countdown runs before recording, and Esc cancels it", async ({ page }) => {
-  await mountFixture(page, "countdown=2");
+  await page.clock.install();
+  await mountFixture(page, "countdown=3");
   await openVideoSetup(page);
-  await page.locator(".tm-video-start").click();
+  // Pause after the real camera setup. Sample each second at its midpoint
+  // so a busy test worker cannot miss a transient React render.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 10000));
   const count = page.getByRole("timer");
-  await expect(count).toHaveText("2");
+  const recorder = page.locator(".tm-video-recorder");
+  async function startCountdown() {
+    await page.locator(".tm-video-start").click();
+    await page.clock.runFor(500);
+    await expect(count).toHaveText("3");
+    await expect(recorder).toHaveCount(0);
+  }
+  await startCountdown();
   await expect(page.locator(".tm-video-setup")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  // Cross the cancelled countdown's original deadline before restarting.
+  await page.clock.runFor(3000);
   await expect(count).toHaveCount(0);
   await expect(page.locator(".tm-video-setup")).toBeVisible();
-  await expect(page.locator(".tm-video-recorder")).toHaveCount(0);
+  await expect(recorder).toHaveCount(0);
 
-  await page.locator(".tm-video-start").click();
-  await expect(count).toHaveText("2");
-  await expect(count).toHaveText("1");
-  await expect(page.locator(".tm-video-recorder")).toBeVisible({ timeout: 3000 });
+  await startCountdown();
+  for (const digit of ["2", "1"]) {
+    await page.clock.runFor(1000);
+    await expect(count).toHaveText(digit);
+    await expect(recorder).toHaveCount(0);
+  }
+  await page.clock.runFor(1000);
+  await page.clock.resume();
+  await expect(recorder).toBeVisible({ timeout: 3000 });
   await expect(count).toHaveCount(0);
 });
 

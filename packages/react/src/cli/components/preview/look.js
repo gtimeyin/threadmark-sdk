@@ -6,10 +6,19 @@ const isLight = () => new URLSearchParams(location.search).get("theme") === "lig
 
 /** Draws the tabs. `current` is a kind of token, or "components". */
 export function drawTabs(box, kinds, current) {
-  const query = isLight() ? "?theme=light" : "";
-  const tabs = [["components", "Components", `./${query}`], ...Object.keys(TITLES).filter((kind) => kinds.includes(kind)).map((kind) => [kind, TITLES[kind], `tokens${query}#${kind}`])];
+  // Carry the selected component through a trip to Tokens without requiring
+  // browser storage or accepting a redirect URL.
+  const params = new URLSearchParams(location.search);
+  const component = current === "components" ? location.hash.slice(1) : params.get("component");
+  const back = new URL("./", location.href);
+  if (isLight()) back.searchParams.set("theme", "light");
+  if (params.has("library")) back.searchParams.set("library", params.get("library"));
+  if (component) back.hash = component;
+  const tokens = new URL("tokens" + back.search, back);
+  if (component) tokens.searchParams.set("component", component);
+  const tabs = [["components", "Components", back.href], ...Object.keys(TITLES).filter((kind) => kinds.includes(kind)).map((kind) => [kind, TITLES[kind], `${tokens.href}#${kind}`])];
   // The page behind this one explains what counts as a token.
-  if (tabs.length === 1) tabs.push(["tokens", "Tokens", `tokens${query}`]);
+  if (tabs.length === 1) tabs.push(["tokens", "Tokens", tokens.href]);
   box.replaceChildren(...tabs.map(([kind, title, href]) => {
     const link = document.createElement("a");
     link.textContent = title;
@@ -17,6 +26,12 @@ export function drawTabs(box, kinds, current) {
     if (kind === current) link.setAttribute("aria-current", "page");
     return link;
   }));
+  if (tabs.length > 1 && kinds.length) {
+    const divider = document.createElement("span");
+    divider.className = "token-divider";
+    divider.textContent = "Tokens";
+    box.children[0].after(divider);
+  }
 }
 
 /** Dark unless the address says light. Threadmark's dashboard sends its own theme when it changes. */

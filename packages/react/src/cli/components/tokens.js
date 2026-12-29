@@ -37,7 +37,7 @@ function* declarations(css) {
   }
 }
 
-/** @returns [{ name, value?, dark?, file }] for tokens set for the whole page, not inside one component. */
+/** Keep each theme's last declaration and its source together. Scan order is not the CSS cascade. */
 export function readTokens(stylesheets) {
   const tokens = new Map();
   for (const { file, text } of stylesheets) {
@@ -45,11 +45,26 @@ export function readTokens(stylesheets) {
       const dark = around.some((part) => DARK.test(part));
       const wholePage = around.length > 0 && around.every(coversPage);
       if (!wholePage) continue;
-      const token = tokens.get(name) || { name };
-      token[dark ? "dark" : "value"] = value;
-      token.file ??= file;
-      tokens.set(name, token);
+      const sources = tokens.get(name) || { light: new Map(), dark: new Map() };
+      sources[dark ? "dark" : "light"].set(file, value);
+      tokens.set(name, sources);
     }
   }
-  return [...tokens.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
+  return [...tokens].map(([name, sources]) => {
+    const light = [...sources.light];
+    const dark = [...sources.dark];
+    const [file, value] = light.pop() || [];
+    const [darkFile, darkValue] = dark.pop() || [];
+    const token = { name, file: file ?? darkFile };
+    if (file !== undefined) token.value = value;
+    if (darkFile !== undefined) {
+      token.dark = darkValue;
+      if (darkFile !== token.file) token.darkFile = darkFile;
+    }
+    if (light.length || dark.length) token.duplicates = [
+      ...light.map(([file, value]) => ({ theme: "light", file, value })),
+      ...dark.map(([file, value]) => ({ theme: "dark", file, value })),
+    ];
+    return token;
+  }).sort((a, b) => (a.name < b.name ? -1 : 1));
 }

@@ -1,6 +1,6 @@
 {
   "name": "threadmark-react",
-  "version": "0.1.0-beta.15",
+  "version": "0.1.0-beta.16",
   "license": "MIT",
   "description": "A lightweight React review overlay for structured product feedback.",
   "keywords": [
@@ -34,6 +34,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./overlay": {
+      "types": "./dist/overlay.d.ts",
+      "import": "./dist/overlay.js"
+    },
     "./tours": {
       "types": "./dist/tours.d.ts",
       "import": "./dist/tours.js"
@@ -61,15 +65,24 @@
     "react": "^18.2.0 || ^19.0.0",
     "react-dom": "^18.2.0 || ^19.0.0"
   },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "react-dom": { "optional": true }
+  },
   "devDependencies": {
     "@babel/parser": "7.29.7",
     "@fontsource/geist": "^5.3.0",
     "@fontsource/geist-mono": "^5.3.0",
     "@playwright/test": "^1.55.0",
+    "@storybook/react": "11.1.2",
     "@vitejs/plugin-react": "5.0.4",
     "esbuild": "0.25.12",
+    "htmlparser2": "10.1.0",
+    "msw": "2.15.0",
+    "msw-storybook-addon": "2.0.7",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "storybook": "11.1.2",
     "vite": "6.4.2"
   },
   "publishConfig": {
@@ -78,13 +91,15 @@
     "tag": "beta"
   },
   "scripts": {
-    "build": "vite build && node scripts/copy-types.mjs",
+    "build": "vite build && node scripts/copy-types.mjs && node scripts/build-overlay.mjs",
     "test": "npm run build && node --test tests/*.test.mjs && npm run test:browser",
     "test:browser": "playwright test --config tests/playwright.config.mjs",
     "pack:check": "npm pack --dry-run --json"
   },
   "dependencies": {
+    "axe-core": "4.11.4",
     "modern-screenshot": "4.7.0",
-    "rrweb": "2.1.6"
+    "rrweb": "2.1.6",
+    "rrweb-snapshot": "2.1.7"
   }
 }

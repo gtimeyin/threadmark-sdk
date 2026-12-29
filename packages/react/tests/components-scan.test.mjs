@@ -7,19 +7,51 @@ import test from "node:test";
 import * as parser from "@babel/parser";
 
 import { scanComponents } from "../src/cli/components/scan.js";
+import { formatScan } from "../src/cli/components/report.js";
 import { readTokens } from "../src/cli/components/tokens.js";
+import { groupComponents } from "../src/cli/components/preview/groups.js";
 import { main } from "../src/cli/main.js";
 
-function scan(files) {
+function scan(files, storybook = false) {
   const entries = Object.entries(files).map(([file, text]) => ({ file, text: typeof text === "string" ? text : JSON.stringify(text) }));
   return scanComponents({
     parser,
+    storybook,
     sources: entries.filter(({ file }) => /\.[jt]sx?$/.test(file)),
     stylesheets: entries.filter(({ file }) => file.endsWith(".css")),
     json: entries.filter(({ file }) => file.endsWith(".json")),
   });
 }
 const find = (result, name) => result.components.find((component) => component.name === name);
+
+test("CSF indexing follows local re-exports and type wrappers without running stories or counting them as app uses", () => {
+  const result = scan({
+    "src/button.tsx": "export function Button({children}) {return <button>{children}</button>}",
+    "src/index.ts": "export { Button as Action } from './button'",
+    "src/Button.stories.tsx": `
+      import { Action as CTA } from './index';
+      throw new Error("Do not execute this module");
+      const meta = { title: 'UI/Button', component: CTA, includeStories: /^Show/, excludeStories: ['ShowHelper'] } satisfies Meta<typeof CTA>;
+      export default meta;
+      export const ShowPrimary = { name: "Primary action", args: { children: 'Go' } };
+      const Template = args => <CTA {...args}/>;
+      export const ShowSecondary = Template.bind({});
+      ShowSecondary.storyName = 'Second';
+      export const ShowHelper = {};
+      export const Ignored = {};`,
+    "src/Other.stories.ts": "export default {title:'No component'}; export const A = {}",
+    "src/Invalid.stories.jsx": "export default {",
+  }, true);
+  const component = find(result, "Button");
+  assert.equal(component.uses, 0);
+  assert.equal(component.exampleUses, 1);
+  assert.deepEqual(component.stories.map(({ title, name, export: key }) => [title, name, key]), [
+    ["UI/Button", "Primary action", "ShowPrimary"], ["UI/Button", "Second", "ShowSecondary"],
+  ]);
+  assert.equal(result.checked.storyIssues[0].file, "src/Other.stories.ts");
+  assert.deepEqual(result.checked.unreadable, ["src/Invalid.stories.jsx"]);
+  assert.doesNotMatch(JSON.stringify(result), /Do not execute/);
+});
 
 const TYPED_LIBRARY = {
   "src/design-system/button.tsx": `
@@ -67,6 +99,14 @@ test("finds a project's own library, counts real use, and keeps stories and test
   assert.equal(find(result, "IconButton").uses, 0);
 });
 
+test("a public component is shared across two files even when defined beside its first consumer", () => {
+  const result = scan({
+    "src/Account.jsx": "export function Choice(){return <select/>} export function Account(){return <Choice/>}",
+    "src/Settings.jsx": 'import {Choice} from "./Account"; export const Settings = () => <Choice/>;',
+  });
+  assert.deepEqual(find(result, "Choice").usedIn, { "src/Account.jsx": 1, "src/Settings.jsx": 1 });
+});
+
 test("reads options from TypeScript types, with defaults, and never guesses values set while the page runs", () => {
   const button = find(scan(TYPED_LIBRARY), "Button");
   assert.deepEqual(button.options, {
@@ -93,6 +133,42 @@ test("follows barrels, renamed exports, namespace imports, and members", () => {
 
 test("counts plain HTML beside a component, leaving out the library's own files and examples", () => {
   assert.deepEqual(scan(TYPED_LIBRARY).plainHtml, { button: { uses: 1, component: "Button", files: { "src/pages/home.tsx": 1 } } });
+});
+
+test("a shared UI file doesn't hide sibling routes, nested pages or their native controls", () => {
+  const names = ["BackToResults", "Field", "Notice", "Card", "Toast"];
+  const ui = names.map((name) => `export function ${name}(){return <button/>}`).join("\n");
+  const view = (path, names) => `import { ${names} } from "${path}ui"; export default () => <><button/>${names.map((name) => `<${name}/>`).join("")}</>;`;
+  const result = scan({
+    "src/ui.jsx": ui,
+    "src/App.jsx": view("./", [names[0]]),
+    "src/views/Checkout.jsx": view("../", names),
+    "src/views/Account.jsx": view("../", names),
+    ...Object.fromEntries([1, 2, 3].map((id) => [`src/views/view${id}.jsx`, view("../", [names[0]])])),
+  });
+  const [library] = result.libraries;
+  assert.deepEqual(library.definitionFiles, ["src/ui.jsx"]);
+  assert.equal(result.plainHtml.button.uses, 6);
+  assert.equal(result.plainHtml.button.files["src/views/Checkout.jsx"], 1);
+  assert.equal(result.plainHtml.button.component, undefined, "BackToResults is a specialized action");
+  assert.match(formatScan(result), /^  6 <button> in 6 files$/m);
+  const { ways } = groupComponents(result.components, library.folder, library.definitionFiles);
+  assert.deepEqual(ways.use.map((group) => group.name), ["In 5 files or more", "In 2 to 4 files"]);
+  assert.deepEqual(ways.page.map((group) => group.name).sort(), ["Account", "Checkout"]);
+});
+
+test("source files follow the selected light and dark declarations and retain duplicates", () => {
+  const tokens = readTokens([
+    { file: "embed.css", text: ":root{--ink:#111}.dark{--ink:#aaa;--only-dark:red}" },
+    { file: "app.css", text: ":root{--ink:#123;--ink:#222}" },
+    { file: "night.css", text: ".dark{--ink:#bbb}" },
+  ]);
+  assert.deepEqual(tokens, [
+    { name: "--ink", value: "#222", file: "app.css", dark: "#bbb", darkFile: "night.css", duplicates: [
+      { file: "embed.css", theme: "light", value: "#111" }, { file: "embed.css", theme: "dark", value: "#aaa" },
+    ] },
+    { name: "--only-dark", dark: "red", file: "embed.css" },
+  ]);
 });
 
 const SHADCN = {
@@ -237,13 +313,13 @@ async function run(args, options) {
 }
 
 test("the command saves a readable file, gives the same file twice, and skips dependencies", async (t) => {
-  const root = await project(t, { ...TYPED_LIBRARY, "node_modules/x/index.jsx": 'import { Button } from "../../src/design-system"; <Button />;', "src/Old.vue": "<template />" });
+  const root = await project(t, { ...TYPED_LIBRARY, "node_modules/x/index.jsx": 'import { Button } from "../../src/design-system"; <Button />;', "src/Old.astro": "<p />" });
   const first = await run(["components", "scan"], { cwd: root });
   assert.equal(first.code, 0);
   assert.match(first.text, /^src\/design-system: 3 components in use, 1 not used$/m);
   assert.match(first.text, /^ {2}Button\s+6 uses\s+size: small, medium {2}tone: primary, ghost, danger$/m);
   assert.match(first.text, /1 <button> in 1 file, beside Button/);
-  assert.match(first.text, /Skipped 1 Vue, Svelte or Astro file/);
+  assert.match(first.text, /Skipped 1 Astro file/);
   assert.match(first.text, /Saved to threadmark\.components\.json\. Nothing was uploaded\./);
   const saved = await readFile(join(root, "threadmark.components.json"), "utf8");
   assert.equal(JSON.parse(saved).format, "threadmark.components/1");
@@ -270,7 +346,7 @@ test("a project with no shared components says so and saves nothing", async (t) 
   const root = await project(t, { "index.js": "console.log(1);" });
   const result = await run(["components", "scan"], { cwd: root });
   assert.equal(result.code, 1);
-  assert.match(result.text, /No shared React components found in 1 file/);
+  assert.match(result.text, /No shared components found in 1 file/);
   await assert.rejects(readFile(join(root, "threadmark.components.json")));
   assert.equal((await run(["tours", "check", "--out", "x"], { cwd: root })).code, 2, "--out belongs to the scan");
 });

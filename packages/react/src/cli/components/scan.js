@@ -3,12 +3,14 @@
 
 import { bare, defaultProps, fileName, isComponentName, literal, looksLikeComponent, namesInside, property, readLooseJson, readModule, rootTag, typeArguments, typeName } from "./parse.js";
 import { createResolver, folderOf, joinPath } from "./resolve.js";
+import { discoverFrameworks } from "./frameworks.js";
 import { readTokens } from "./tokens.js";
+import { indexStories, STORY_FILE, THREADMARK_STORY } from "./stories.js";
 
 export const FORMAT = "threadmark.components/1";
 
 /** Stories, tests, and playgrounds show components off, so they don't count as real use. */
-const EXAMPLE_FILE = /(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|cypress|\.storybook|stories|storybook|playground|fixtures)\/|(?:^|[/._-])(?:stories|story|test|spec|playground|fixture|mock)\.[^/]+$/i;
+export const EXAMPLE_FILE = /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|tests?|e2e|cypress|\.storybook|stories|storybook|playground|fixtures?)\/|(?:^|[/._-])(?:stories|story|test|spec|playground|fixture|mock)\.[^/]+$/i;
 /** Folder names that hold a design system on their own, and ones that also collect one-off pieces. */
 const SYSTEM_FOLDER = /^(?:ui|ui-kit|uikit|kit|ds|design-?system|primitives|atoms|molecules|organisms)$/i;
 const SHARED_FOLDER = /^(?:components?|common|shared|elements|widgets)$/i;
@@ -98,7 +100,7 @@ function createPropReader(link) {
       const values = (bare(item.value)?.properties || []).map((entry) => String(entry.key?.name ?? entry.key?.value)).filter((value) => value !== "undefined");
       const name = item.key?.name ?? item.key?.value;
       const fallback = literal(property(defaults, name));
-      if (values.length && values.every((value) => value === "true" || value === "false")) props[name] = { flag: true };
+      if (values.length && values.every((value) => value === "true" || value === "false")) props[name] = { flag: true, default: fallback === true };
       else if (values.length) props[name] = { values, ...(fallback === undefined ? {} : { default: String(fallback) }) };
     }
     return props;
@@ -111,7 +113,7 @@ function createPropReader(link) {
     if (node.type === "TSBooleanKeyword") return "flag";
     if (node.type === "TSLiteralType") {
       const value = literal(node.literal);
-      return value === undefined ? null : typeof value === "boolean" ? "flag" : [String(value)];
+      return value === undefined ? null : typeof value === "boolean" ? "flag" : [value];
     }
     if (node.type === "TSUnionType") {
       const parts = node.types.filter((item) => !/^TS(?:Undefined|Null)Keyword$/.test(item.type)).map((item) => valuesOf(item, module, depth + 1));
@@ -200,7 +202,9 @@ function createPropReader(link) {
         if (found?.value?.variants) Object.assign(props, variantsOf(found));
       }
     }
-    for (const [name, fallback] of Object.entries(defaultProps(value))) if (props[name]?.values) props[name] = { ...props[name], default: String(fallback) };
+    for (const [name, fallback] of Object.entries(defaultProps(value))) {
+      if (props[name]?.values || props[name]?.flag) props[name] = { ...props[name], default: fallback };
+    }
     return props;
   }
   return read;
@@ -227,6 +231,7 @@ function summariseProps(declared, uses) {
   for (const [name, prop] of Object.entries(all).sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (prop.flag) {
       const flag = { uses: 0, varies: 0 };
+      if (prop.default === true) flag.default = true;
       for (const { props } of uses) {
         if (props[name] === true) flag.uses += 1;
         else if (name in props && props[name] !== false) flag.varies += 1;
@@ -236,6 +241,8 @@ function summariseProps(declared, uses) {
     }
     if (prop.values.length > MAX_VALUES) continue;
     const option = { values: Object.fromEntries(prop.values.map((value) => [value, 0])), varies: 0 };
+    // Object keys erase the distinction between a numeric literal and its string spelling.
+    if (prop.values.some((value) => typeof value === "number")) option.choices = prop.values;
     if (prop.default !== undefined) option.default = prop.default;
     if (prop.guessed) option.guessed = true;
     let unset = 0;
@@ -269,14 +276,16 @@ function namedFolder(file) {
  * @param stylesheets [{ file, text }]
  * @param json        [{ file, text }] package.json, tsconfig*.json, jsconfig.json, components.json
  */
-export function scanComponents({ parser, sources, stylesheets = [], json = [] }) {
+export function scanComponents({ parser, sources, stylesheets = [], json = [], stories = true, storybook = false, storyFiles }) {
   const read = json.map(({ file, text }) => ({ file, data: readLooseJson(parser, text) })).filter(({ data }) => data && typeof data === "object");
   const named = (pattern) => read.filter(({ file }) => pattern.test(file));
   const modules = new Map();
   const unreadable = [];
   for (const { file, text } of sources) {
+    if (/\.(?:vue|svelte|html)$/.test(file)) continue;
     try {
-      modules.set(file, readModule(parser, text, file));
+      const story = THREADMARK_STORY.test(file) || storybook && (storyFiles?.has(file) ?? STORY_FILE.test(file));
+      modules.set(file, readModule(parser, text, file, stories && story));
     } catch {
       unreadable.push(file);
     }
@@ -296,11 +305,23 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
     return found.get(id);
   };
   const packages = {};
+  const isExample = file => EXAMPLE_FILE.test(file) || THREADMARK_STORY.test(file) || storyFiles?.has(file);
+  const { components: native, resolveStory } = discoverFrameworks({ parser, sources, modules, isExample, unreadable, summariseProps,
+    configs:named(/(?:^|\/)[jt]sconfig[^/]*\.json$/), packages:named(/(?:^|\/)package\.json$/) });
+  const storyIssues = [];
   const plain = Object.fromEntries(CONTROLS.map((tag) => [tag, {}]));
   let untraced = 0;
 
   for (const module of modules.values()) {
-    const example = EXAMPLE_FILE.test(module.file);
+    const example = isExample(module.file);
+    if (module.storyStatements) {
+      try {
+        const { target, native, stories: items } = indexStories(module, link, resolveStory);
+        if (!native && isExample(target.module.file)) throw Error("The component must be defined outside the story.");
+        const entry = native ?? entryFor(target);
+        (entry.stories ??= []).push(...items);
+      } catch (error) { storyIssues.push({ file: module.file, message: error.message }); }
+    }
     for (const use of module.uses) {
       if (use.plain) {
         if (!example && plain[use.parts[0]] && !(use.parts[0] === "input" && use.props.type === "hidden")) add(plain[use.parts[0]], module.file);
@@ -313,7 +334,7 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
         add(packages[target.package] ||= {}, target.name === "default" ? use.parts.join(".") : target.name);
         continue;
       }
-      if (EXAMPLE_FILE.test(target.module.file)) continue;
+      if (isExample(target.module.file)) continue;
       const entry = entryFor(target);
       if (example) entry.examples += 1;
       else if (target.part) add(entry.parts, target.part);
@@ -322,7 +343,7 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
   }
   // Components nobody renders yet still belong in the list when they're exported.
   for (const module of modules.values()) {
-    if (EXAMPLE_FILE.test(module.file)) continue;
+    if (isExample(module.file)) continue;
     for (const { local } of Object.values(module.exports)) {
       const value = local && module.values[local];
       if (value && looksLikeComponent(value)) entryFor({ module, value });
@@ -340,7 +361,10 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
     return [...folders].filter((folder) => [joinPath(base, tail), joinPath(base, "src", tail)].includes(folder)
       || [...modules.keys()].some((path) => folderOf(path) === folder && resolve(joinPath(base, "components.json"), `${alias}/${path.split("/").pop().replace(/\.[^.]+$/, "")}`) === path));
   });
-  const sharedBeyondOwnFile = (entry) => Object.keys(entry.usedIn).filter((file) => file !== entry.module.file).length > 1;
+  // A component consumed in two files is shared even when one of those
+  // consumers is defined alongside its export. Multiple local calls alone
+  // still count as a private implementation detail.
+  const sharedBeyondOwnFile = (entry) => Object.keys(entry.usedIn).length > 1;
   const byFolder = new Map();
   const iconFolders = {};
   for (const entry of found.values()) {
@@ -370,11 +394,17 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
     byFolder.set(entry.folder, group);
   }
   for (const group of byFolder.values()) {
-    const shared = group.entries.filter(sharedBeyondOwnFile).length;
-    group.isLibrary = group.system ? group.entries.length > 1 : shared >= 5 && shared / group.entries.length >= 0.6;
+    const shared = group.entries.filter(sharedBeyondOwnFile);
+    group.isLibrary = group.system ? group.entries.length > 1 : shared.length >= 5 && shared.length / group.entries.length >= 0.6;
+    // A library inferred from usage can be a single ui.jsx next to App.jsx and views/.
+    // Only the files that supplied shared components belong to it.
+    if (group.isLibrary && !group.system) group.definitionFiles = new Set(shared.map((entry) => entry.module.file));
   }
 
-  const listed = [...found.values()].filter((entry) => entry.folder !== undefined && (byFolder.get(entry.folder).isLibrary || sharedBeyondOwnFile(entry)));
+  const listed = [...found.values()].filter((entry) => {
+    const group = byFolder.get(entry.folder);
+    return group && (entry.stories || (group.definitionFiles ? group.definitionFiles.has(entry.module.file) : group.isLibrary || sharedBeyondOwnFile(entry)));
+  });
   const rootOf = (module, value, depth = 0) => {
     const parts = value.alias && !value.fn ? value.alias : rootTag(value);
     if (!parts || depth > 6) return null;
@@ -388,11 +418,13 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
     const element = rootOf(module, value);
     return {
       name: entry.name,
+      ...(entry.name !== value.name ? { localName: value.name } : {}),
       file: module.file,
       line: value.line,
       library,
       uses: entry.uses.length,
       ...(entry.examples ? { exampleUses: entry.examples } : {}),
+      ...(entry.stories ? { stories: entry.stories } : {}),
       ...(element ? { element } : {}),
       ...summariseProps(readProps({ module, value }), entry.uses),
       ...(Object.keys(entry.parts).length ? { parts: sorted(entry.parts) } : {}),
@@ -400,24 +432,54 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
     };
   }).sort(byUses);
 
-  const libraries = [...byFolder.values()].filter((group) => group.isLibrary).map((group) => {
+  const libraryGroups = [...byFolder.values()].filter((group) => group.isLibrary);
+  const definitions = new Map(components.filter((item) => item.library !== null).map((item) => [item.file, item.library]));
+  const libraryOf = (file) => definitions.get(file) ?? libraryGroups.find((group) => group.system && file.startsWith(`${group.folder}/`))?.folder;
+  const libraries = libraryGroups.map((group) => {
     const mine = components.filter((component) => component.library === group.folder);
     const from = {};
-    for (const component of mine) for (const [file, count] of Object.entries(component.usedIn)) add(from, byFolder.get(namedFolder(file)?.folder ?? folderOf(file))?.folder ?? "", count);
+    for (const component of mine) for (const [file, count] of Object.entries(component.usedIn)) {
+      const folder = libraryOf(file);
+      if (folder !== undefined) add(from, folder, count);
+    }
     const uses = mine.reduce((sum, component) => sum + component.uses, 0);
     const [topFolder, topUses] = Object.entries(from).filter(([folder]) => folder !== group.folder && byFolder.get(folder)?.isLibrary).sort((a, b) => b[1] - a[1])[0] || [];
     const outside = uses - (from[group.folder] || 0);
     return { folder: group.folder, kind: group.kind, components: mine.length, inUse: mine.filter((component) => component.uses).length, uses, outside, ...(topUses / outside >= 0.6 ? { mostlyUsedBy: topFolder } : {}) };
   }).sort((a, b) => Number(Boolean(a.mostlyUsedBy)) - Number(Boolean(b.mostlyUsedBy)) || b.outside - a.outside || (a.folder < b.folder ? -1 : 1))
-    .map(({ folder, kind, components: total, inUse, uses, mostlyUsedBy }) => ({ folder, kind, components: total, inUse, uses, ...(mostlyUsedBy === undefined ? {} : { mostlyUsedBy }) }));
+    .map(({ folder, outside, ...library }) => {
+      const files = byFolder.get(folder).definitionFiles;
+      return { folder, ...library, ...(files ? { definitionFiles: [...files].sort() } : {}) };
+    });
 
-  const inLibrary = (file) => libraries.some(({ folder }) => folder ? file.startsWith(`${folder}/`) : !file.includes("/"));
+  for (const item of native) {
+    if (!item.uses && item.library === null && !item.stories?.length) continue;
+    if (components.some(other => other.file === item.file && other.name === item.name)) continue;
+    components.push(item);
+    if (item.library === null) continue;
+    let group = libraries.find(group => group.folder === item.library);
+    if (!group) {
+      group = { folder:item.library, kind:"internal", components:0, inUse:0, uses:0 };
+      libraries.push(group);
+    }
+    group.components++;
+    if (item.uses) group.inUse++;
+    group.uses += item.uses;
+  }
+  if (native.length) components.sort(byUses);
+  // Preserve declaration order within each format, including in static builds.
+  if (storybook) for (const component of components) {
+    component.stories?.sort((a, b) => Number(a.format === "csf") - Number(b.format === "csf"));
+  }
+
   const plainHtml = {};
   for (const [tag, files] of Object.entries(plain)) {
-    const outside = Object.entries(files).filter(([file]) => !inLibrary(file));
+    const outside = Object.entries(files).filter(([file]) => libraryOf(file) === undefined);
     if (!outside.length) continue;
     const main = libraries.filter((library) => !library.mostlyUsedBy).map(({ folder }) => folder);
-    const candidates = components.filter((component) => component.element === tag && component.uses && component.library !== null);
+    // A feature-specific action such as BackToResults isn't a general Button.
+    const candidates = components.filter((component) => component.element === tag && component.uses && component.library !== null
+      && (byFolder.get(component.library)?.system || component.name.toLowerCase() === tag));
     const match = candidates.find((component) => main.includes(component.library)) || candidates[0];
     plainHtml[tag] = { uses: outside.reduce((sum, [, count]) => sum + count, 0), ...(match ? { component: match.name } : {}), files: sorted(Object.fromEntries(outside)) };
   }
@@ -435,6 +497,6 @@ export function scanComponents({ parser, sources, stylesheets = [], json = [] })
       ...(ICON_PACKAGE.test(name) ? { icons: Object.keys(counts).length } : { components: sorted(counts) }),
     })).sort((a, b) => b.uses - a.uses || (a.name < b.name ? -1 : 1)),
     tokens: readTokens(stylesheets),
-    checked: { files: modules.size, stylesheets: stylesheets.length, untraced, unreadable: unreadable.sort() },
+    checked: { files: sources.length - unreadable.length, stylesheets: stylesheets.length, untraced, unreadable: unreadable.sort(), ...(storyIssues.length ? { storyIssues } : {}) },
   };
 }

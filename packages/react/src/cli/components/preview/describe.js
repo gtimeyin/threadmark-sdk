@@ -2,17 +2,45 @@
 // First choice: values from places the project already uses it. Fallback: a sample that fits its types.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import * as parser from "@babel/parser";
 
-import { bare, children, literal, readLooseJson, readModule, typeArguments, typeName } from "../parse.js";
-import { createLinker } from "../scan.js";
+import { bare, children, defaultProps, literal, readLooseJson, readModule, typeArguments, typeName } from "../parse.js";
+import { createLinker, EXAMPLE_FILE } from "../scan.js";
 import { displayPath, walkFiles } from "../../files.js";
 import { createResolver, folderOf, joinPath } from "../resolve.js";
+import { colorName, iconName, iconSample, inferredProps } from "./infer.js";
 
 const FN = { $fn: true };
 const nameOf = (node) => node?.name ?? node?.value;
 const words = (name) => { const text = name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase(); return text ? text[0].toUpperCase() + text.slice(1) : "Text"; };
+
+function description(node) {
+  const note = node?.leadingComments?.at(-1);
+  if (note?.type !== "CommentBlock" || !note.value.startsWith("*")) return undefined;
+  return note.value.replace(/^\s*\*\s?/gm, "").split(/^\s*@/m)[0].trim() || undefined;
+}
+
+// Document declarations separately from preview values. An inferred sample
+// isn't a default and seeing a prop in one call doesn't make it required.
+function propTable(definition, props, component, controls, propNames, sites, recordings) {
+  const defaults = defaultProps(definition || {});
+  const names = new Set([...Object.keys(props), ...Object.keys(defaults), ...Object.keys(component.options),
+    ...Object.keys(component.flags), ...propNames, ...sites.flatMap(site => [...Object.keys(site.args), ...Object.keys(site.standIns)])]);
+  const kinds = { flag: "boolean", text: "string", color: "string", icon: "React component", array: "array" };
+  return [...names].filter(name => name !== "key" && name !== "ref").map(name => {
+    const prop = Object.hasOwn(props, name) ? props[name] : undefined;
+    const option = component.options[name], flag = component.flags[name];
+    const kind = controls.find(item => item.name === name)?.kind;
+    const source = prop?.type?.start != null && prop.module.source.slice(prop.type.start, prop.type.end);
+    const choices = option?.choices ?? Object.keys(option?.values ?? {});
+    const type = source || (choices.length && choices.map(value => JSON.stringify(value)).join(" | ")) ||
+      (name === "children" ? "ReactNode" : flag ? "boolean" : recordings.includes(name) ? "array" : kinds[kind] || kind || "unknown");
+    return { name, type, description: prop?.description, default: defaults[name] ?? option?.default ?? flag?.default,
+      status: !prop || prop.implicit ? "Inferred" : prop.required ? "Required" : "Optional" };
+  });
+}
 
 /** A value written out in full in the code. Returns undefined when any part is worked out at run time. */
 function constant(node) {
@@ -43,7 +71,7 @@ const ICONS = /icon|lucide|phosphor|feather|solar/i;
 const VOID = /^(?:img|input|br|hr|video|iframe|script|style|canvas)$/;
 
 /** Turns JSX in the project into data the preview can rebuild, with stand-ins where the real value only exists at run time. */
-function createReader({ link, resolve, nameOfTag }) {
+function createReader({ link, resolve, nameOfTag, interactive, localImage, localComponents }) {
   /** What an expression would show, as near as the code says. */
   function content(node, module, budget) {
     node = bare(node);
@@ -87,24 +115,47 @@ function createReader({ link, resolve, nameOfTag }) {
     const { name: tag } = node.openingElement;
     if (tag.type === "JSXNamespacedName") return undefined;
     const parts = tagParts(tag);
-    const { args, standIns } = props(node.openingElement, module, budget);
+    const { args, standIns, missing } = props(node.openingElement, module, budget);
     const kids = inner(node, module, budget);
     if (parts.length === 1 && /^[a-z]/.test(parts[0])) {
       if (parts[0] === "svg") return { $icon: true };
       if (VOID.test(parts[0])) return undefined;
       const style = {};
       for (const item of node.openingElement.attributes) if (item.name?.name === "className" && typeof literal(item.value?.expression ?? item.value) === "string") style.className = literal(item.value?.expression ?? item.value);
+      // Retain accessibility attributes from the actual nested element.
+      // Do not forward handlers, navigation targets or arbitrary HTML.
+      for (const key of ["role", "title", "aria-label", "aria-hidden", "aria-live", "aria-pressed", "aria-expanded", "aria-selected", "aria-checked"]) {
+        const value = args[key] ?? (key === "aria-label" || key === "title" ? standIns[key] : undefined);
+        if (typeof value === "string" || typeof value === "boolean") style[key] = value;
+      }
       return { $html: parts[0], args: { ...style, ...(kids === undefined ? {} : { children: kids }) } };
     }
     const known = nameOfTag(module, parts);
+    // An empty nested component with only runtime props would render its
+    // own inferred example, even when the host never supplied those values.
+    if (known && missing && !Object.keys(args).length && kids === undefined) budget.unresolvedChild = true;
     if (known) return { $component: known.name, ...(known.part ? { part: known.part.split(".") } : {}), args: { ...args, ...(kids === undefined ? {} : { children: kids }) }, standIns };
     // Menus and dialogs often come from a package in parts (DropdownMenu.Root, .Trigger, .Content) that only work together.
     const outside = packagePart(module, parts);
     if (outside) return { $package: outside, args: { ...args, ...(kids === undefined ? {} : { children: kids }) } };
-    // A real icon can be loaded as it is. Anything else outside the library may need the whole app, so only its content is kept.
+    // Keep self-contained leaf components even if they belong to another
+    // library. Dropping the only child of a wrapper leaves an empty canvas.
     const imported = module.imports[parts[0]];
     if (imported) {
       const file = resolve(module.file, imported.source);
+      if (/Image$/.test(parts.at(-1))) {
+        const from = localImage(module.file, imported.source, file);
+        if (from) return { $package: { from, path: [imported.name] }, args };
+      }
+      if (node.openingElement.selfClosing && !missing && node.openingElement.attributes.length > 0 &&
+          node.openingElement.attributes.length === Object.keys(args).length &&
+          Object.values(args).every(value => ["string", "boolean", "number"].includes(typeof value))) {
+        const target = link.tag(module, parts);
+        if (target?.value && !target.part && localComponents.has(target.module.file + "#" + target.value.name)) {
+          const key = Object.keys(target.module.exports).find(key => target.module.exports[key].local === target.value.name);
+          if (key) return { $package: { from: "/" + target.module.file, path: [key] }, args };
+        }
+      }
       // Straight to the icon's own file: a shared index can pull in thousands of others with it.
       const own = ICONS.test(parts.at(-1)) && link.tag(module, parts);
       const key = own?.value && !own.part && Object.entries(own.module.exports).find(([, entry]) => entry.local === own.value.name)?.[0];
@@ -147,7 +198,8 @@ function createReader({ link, resolve, nameOfTag }) {
       const name = item.name.name;
       if (/^(?:className|style|ref|key|id|on[A-Z].*)$/.test(name)) continue;
       const node = item.value?.type === "JSXExpressionContainer" ? item.value.expression : item.value;
-      const value = item.value === null ? true : constant(node);
+      const local = node?.type === "Identifier" && module.values[node.name];
+      const value = item.value === null ? true : constant(local?.array ?? local?.object ?? node);
       if (value !== undefined) { args[name] = value; continue; }
       const shown = bare(node).type === "ArrowFunctionExpression" ? undefined : content(node, module, budget);
       if (shown !== undefined && typeof shown === "object") args[name] = shown;
@@ -159,13 +211,49 @@ function createReader({ link, resolve, nameOfTag }) {
   return {
     props,
     wrapper,
+    // A decorative child can borrow its accessible name from visible text
+    // next to it. Keep that text in the real button or link, without loading
+    // additional components from the surrounding application.
+    surroundings(name, node, target, module) {
+      if (!interactive.has(name)) return;
+      const tree = inner(node, module, { left: 40, hole: target });
+      const plain = value => {
+        if (value?.$target || typeof value === "string" || typeof value === "number") return [value];
+        if (value?.$list) return value.$list.flatMap(plain);
+        if (value?.$html && !value.args["aria-hidden"]) return plain(value.args.children);
+        return [];
+      };
+      const parts = plain(tree);
+      const index = parts.findIndex(part => part?.$target);
+      if (index === -1 || parts.some((part, i) => i !== index && part?.$target)) return;
+      const before = parts.slice(0, index).join(" ").trim(), after = parts.slice(index + 1).join(" ").trim();
+      if (before || after) return [before && before + " ", parts[index], after && " " + after];
+    },
+    // A ref passed straight from the host to an overlay often points at
+    // siblings it measures. Retain the actual host and its JSX around the target.
+    host(node, entry, inferred) {
+      const parent = entry.parents.get(node);
+      if (parent?.type !== "JSXElement" || !/^[a-z]/.test(parent.openingElement.name.name)) return;
+      const ref = parent.openingElement.attributes.find((attr) => attr.name?.name === "ref")?.value?.expression;
+      if (ref?.type !== "Identifier") return;
+      const prop = node.openingElement.attributes.find((attr) => attr.value?.expression?.name === ref.name)?.name?.name;
+      if (!inferred[prop]?.value?.current?.$element) return;
+      const tree = element(parent, entry.module, { left: 60, hole: node });
+      if (tree?.$html && JSON.stringify(tree).includes('"$target"')) return { tree, prop };
+    },
     site(node, module) {
       const budget = { left: 60 };
       const { args, standIns, missing } = props(node.openingElement, module, budget);
       const kids = inner(node, module, budget);
       const { complete } = plainText(node);
       if (kids !== undefined) args.children = kids;
-      return { args, standIns, missing: missing + (complete ? 0 : 1) };
+      // A single child can legitimately be the whole example (e.g. an
+      // alert). Prefer resolved siblings when several views share a slot.
+      const mixed = kids?.$list && budget.unresolvedChild;
+      // A static preview cannot finish an async request. Keep loading states
+      // available, but prefer a populated use over a lone progress indicator.
+      const pending = /(?:Spinner|Loader|Skeleton|LoadingIndicator)$/.test(kids?.$component ?? kids?.$package?.path?.at(-1));
+      return { args, standIns, missing: missing + (complete ? 0 : 1) + (mixed || pending ? 1 : 0) };
     },
   };
 }
@@ -186,7 +274,8 @@ function parentsOf(start, entry, reader, seen = new Set()) {
       const attribute = below.type === "JSXOpeningElement" ? under : null;
       if (attribute && attribute.type !== "JSXAttribute") return [];
       const { args, standIns } = reader.props(node.openingElement, entry.module);
-      return [{ name, slot: attribute ? attribute.name.name : "children", args, standIns }, ...parentsOf(node, entry, reader, seen)];
+      const surroundings = attribute ? undefined : reader.surroundings(name, node, start, entry.module);
+      return [{ name, slot: attribute ? attribute.name.name : "children", args, standIns, surroundings }, ...parentsOf(node, entry, reader, seen)];
     }
     const held = node.type === "VariableDeclarator" ? node.id : node.type === "AssignmentExpression" ? node.left : node.type === "FunctionDeclaration" ? node.id : null;
     if (held?.type !== "Identifier") continue;
@@ -204,6 +293,41 @@ function parentsOf(start, entry, reader, seen = new Set()) {
   return [];
 }
 
+// A docs site can be the only consumer of a library in its repository.
+// Read literal theme CSS from its configuration without running site plugins.
+async function docsStyles(root, files, stylesheets) {
+  const themes = [];
+  const installed = createRequire(join(root, "package.json"));
+  for (const file of files.filter(path => /(?:^|\/)docusaurus\.config\.[cm]?[jt]s$/.test(path))) {
+    const folder = folderOf(file);
+    const styles = [];
+    function visit(node) {
+      if (node.type === "ObjectProperty" && nameOf(node.key) === "customCss") {
+        const value = bare(node.value);
+        for (const item of value.type === "ArrayExpression" ? value.elements : [value]) {
+          const text = literal(item);
+          if (typeof text !== "string" || !text.endsWith(".css")) continue;
+          const path = joinPath(folder, text);
+          if (stylesheets.has(path)) styles.push("/" + path);
+          else if (text.startsWith("./node_modules/")) {
+            const dep = text.slice("./node_modules/".length);
+            if (!/^[\w@.-]+(?:\/[\w.-]+)+$/.test(dep) || dep.split("/").includes("..")) continue;
+            try { installed.resolve(dep); styles.push(dep); } catch { /* optional dependency */ }
+          }
+        }
+      }
+      for (const child of children(node)) visit(child);
+    }
+    try {
+      const text = await readFile(join(root, file), "utf8");
+      visit(parser.parse(text, { sourceType: "unambiguous", plugins: ["typescript", "jsx"] }).program);
+      themes.push({ folder, styles });
+    } catch { /* a site build is optional */ }
+  }
+  themes.sort((a, b) => b.folder.length - a.folder.length);
+  return file => themes.find(({ folder }) => !folder || file?.startsWith(folder + "/"))?.styles || [];
+}
+
 export async function describeComponents({ root, scan, names }) {
   const paths = [];
   await walkFiles(root, (path) => paths.push(displayPath(root, path)));
@@ -214,27 +338,34 @@ export async function describeComponents({ root, scan, names }) {
     get(file) {
       if (!read.has(file)) {
         let module;
-        try { module = readModule(parser, readFileSync(join(root, file), "utf8"), file); } catch { /* the scan already lists files it can't read */ }
+        try {
+          const source = readFileSync(join(root, file), "utf8");
+          module = readModule(parser, source, file);
+          module.source = source;
+        } catch { /* the scan already lists files it can't read */ }
         read.set(file, module);
       }
       return read.get(file);
     },
   };
   const configs = [];
-  for (const file of ["tsconfig.json", "tsconfig.app.json", "jsconfig.json"]) {
+  const packages = [];
+  // Keep the same workspace aliases for discovery and JSX extraction.
+  for (const file of paths.filter(file => /(?:^|\/)(?:package|[jt]sconfig[\w.-]*)\.json$/.test(file))) {
     const text = await readFile(join(root, file), "utf8").catch(() => null);
-    if (text) configs.push({ file, data: readLooseJson(parser, text) });
+    if (text) (file.endsWith("package.json") ? packages : configs).push({ file, data: readLooseJson(parser, text) });
   }
-  const resolve = createResolver({ files, configs });
+  const resolve = createResolver({ files, configs, packages });
   const link = createLinker(modules, resolve);
 
   // How to reach each component from its file: by its own export, or as part of another, such as Table.Row.
-  const pathTo = ({ file, name }) => {
+  const pathTo = ({ file, name, localName = name }) => {
     const module = modules.get(file);
-    const own = Object.entries(module.exports).filter(([, entry]) => entry.local === name).map(([key]) => key);
+    const own = Object.entries(module.exports).filter(([, entry]) => entry.local === localName).map(([key]) => key);
+    if (own.includes(name)) return [name];
     if (own.length) return [own.find((key) => key !== "default") || "default"];
     for (const [key, { local }] of Object.entries(module.exports)) {
-      const part = Object.entries(module.values[local]?.members || {}).find(([, inside]) => inside === name)?.[0];
+      const part = Object.entries(module.values[local]?.members || {}).find(([, inside]) => inside === localName)?.[0];
       if (part) return [key, part];
     }
     return null;
@@ -244,22 +375,40 @@ export async function describeComponents({ root, scan, names }) {
     return { component, path, label: path && path[0] !== "default" ? path.join(".") : component.name };
   });
   // Skip a file that only exists to be wrapped by the component people really use: Chip/Chip.tsx behind Chip/index.tsx.
-  const shown = chosen.filter(({ component, label }) => !(Object.keys(component.usedIn).every((file) => folderOf(file) === folderOf(component.file)) && chosen.some((other) => other.component !== component && other.label === label && folderOf(other.component.file) === folderOf(component.file) && other.component.uses >= component.uses && /(?:^|\/)index\.[jt]sx?$/.test(other.component.file))));
+  const shown = chosen.filter(({ component, label }) => component.stories || !(Object.keys(component.usedIn).every((file) => folderOf(file) === folderOf(component.file)) && chosen.some((other) => other.component !== component && other.label === label && folderOf(other.component.file) === folderOf(component.file) && other.component.uses >= component.uses && /(?:^|\/)index\.[jt]sx?$/.test(other.component.file))));
   const nameById = new Map();
   for (const item of shown) {
     const twin = shown.some((other) => other !== item && other.label === item.label);
     item.name = twin ? `${item.label} (${item.component.file.split("/").slice(-2).join("/")})` : item.label;
-    nameById.set(`${item.component.file}#${item.component.name}`, item.name);
+    nameById.set(`${item.component.file}#${item.component.localName ?? item.component.name}`, item.name);
   }
   const nameOfTag = (module, parts) => {
     const found = link.tag(module, parts);
     const name = found?.value && nameById.get(`${found.module.file}#${found.value.name}`);
     return name ? { name, part: found.part } : undefined;
   };
-  const reader = createReader({ link, resolve, nameOfTag });
+  const interactive = new Set(shown.filter(item => /^(a|button)$/.test(item.component.element)).map(item => item.name));
+  // Doc examples sometimes import a local SVG via a site-specific src alias.
+  // Only follow actual image modules, never run the entire consumer page.
+  function localImage(from, source, file) {
+    if (!file && source.startsWith("components/")) {
+      for (let folder = folderOf(from); folder; folder = folderOf(folder)) {
+        file = resolve(joinPath(folder, "src/index.js"), "./" + source);
+        if (file) break;
+      }
+    }
+    if (!file || EXAMPLE_FILE.test(file) || scan.checked.storyFiles?.includes(file)) return;
+    if (/<svg\b/.test(modules.get(file)?.source)) return "/" + file;
+  }
+  const localComponents = new Set(scan.components.filter(item => !item.framework && item.uses)
+    .map(item => item.file + "#" + (item.localName ?? item.name)));
+  const reader = createReader({ link, resolve, nameOfTag, interactive, localImage, localComponents });
 
   // One pass over every file that uses one of them.
   const uses = new Map(shown.map(({ name }) => [name, []]));
+  const stylesheets = new Set(paths.filter((file) => /\.css$/.test(file)));
+  const themeFor = await docsStyles(root, files, stylesheets);
+  const localRules = new Map();
   for (const file of new Set(shown.flatMap(({ component }) => Object.keys(component.usedIn)))) {
     const module = modules.get(file);
     if (!module) continue;
@@ -275,9 +424,47 @@ export async function describeComponents({ root, scan, names }) {
       }
       for (const child of children(node)) { entry.parents.set(child, node); visit(child); }
     };
-    visit(parser.parse(readFileSync(join(root, file), "utf8"), { sourceType: "module", errorRecovery: true, plugins: [...plugins, "decorators-legacy"] }).program);
+    const program = parser.parse(module.source, { sourceType: "module", errorRecovery: true, plugins: [...plugins, "decorators-legacy"] }).program;
+    // Feature styles may be imported by the component's consumer. Reuse
+    // local side-effect CSS without loading the consumer or its services.
+    entry.styles = program.body.filter((item) => item.type === "ImportDeclaration" && !item.specifiers.length && item.source.value.startsWith("."))
+      .map((item) => joinPath(folderOf(file), item.source.value)).filter((path) => stylesheets.has(path));
+    for (const path of entry.styles) {
+      if (localRules.has(path)) continue;
+      const css = await readFile(join(root, path), "utf8").catch(() => "");
+      // Require both classes of a descendant rule. A generic leaf such as
+      // ".item" must not bring in styles from unrelated layouts.
+      // A shared form or layout class can be one of several selectors.
+      // Avoid splitting commas inside functional pseudo-classes or attributes.
+      const rules = [];
+      for (const [, selectors] of css.matchAll(/^[ \t]*(\.[^{}()\[\]]+)\{/gm)) {
+        for (const selector of selectors.split(",")) {
+          const match = /^(?:\.([\w-]+)\s+)?\.([\w-]+)$/.exec(selector.trim());
+          if (match) rules.push({ parent: match[1], name: match[2] });
+        }
+      }
+      localRules.set(path, rules);
+    }
+    visit(program);
     for (const [name, node] of elements) uses.get(name).push({ entry, node });
   }
+
+  // Detect providers used by this export's module or a local child.
+  // Never import the application's router, reducers or store at runtime.
+  const frameworkProviders = entry => {
+    const seen = new Set(), providers = new Map();
+    function visit(file, depth) {
+      if (!file || depth > 3 || seen.has(file) || seen.size >= 60) return;
+      seen.add(file);
+      for (const { source, name } of Object.values(modules.get(file)?.imports || {})) {
+        if (/^react-router(-dom)?$/.test(source) && /^(?:Link|NavLink|use[A-Z].*|Route|Routes|Navigate|Redirect)$/.test(name)) providers.set("router", source);
+        if (source === "react-redux" && /^(?:connect|use[A-Z].*)$/.test(name)) providers.set("store", source);
+        if (source.startsWith(".")) visit(resolve(file, source), depth + 1);
+      }
+    }
+    visit(entry.file, 0);
+    return Object.fromEntries(providers);
+  };
 
   const typeNamed = (module, name) => link.type(module, name);
 
@@ -289,7 +476,10 @@ export async function describeComponents({ root, scan, names }) {
     if (node.type === "TSIntersectionType" || node.type === "TSUnionType") return all(node.types);
     if (node.type === "TSInterfaceDeclaration") return { ...await all(node.extends || []), ...await propsOf({ type: "TSTypeLiteral", members: node.body.body }, module, depth + 1) };
     if (node.type === "TSTypeLiteral") {
-      return Object.fromEntries(node.members.filter((item) => /^TS(?:Property|Method)Signature$/.test(item.type)).map((item) => [nameOf(item.key), { required: !item.optional, type: item.type === "TSMethodSignature" ? { type: "TSFunctionType" } : item.typeAnnotation?.typeAnnotation, module }]));
+      return Object.fromEntries(node.members.filter((item) => /^TS(?:Property|Method)Signature$/.test(item.type)).map((item) => [nameOf(item.key), {
+        required: !item.optional, description: description(item),
+        type: item.type === "TSMethodSignature" ? { type: "TSFunctionType" } : item.typeAnnotation?.typeAnnotation, module,
+      }]));
     }
     if (node.type === "TSIndexedAccessType") return propsOf(node.objectType, module, depth + 1);
     const name = typeName(node).split(".").at(-1);
@@ -298,7 +488,11 @@ export async function describeComponents({ root, scan, names }) {
       const listed = new Set((second?.type === "TSUnionType" ? second.types : [second]).map((item) => literal(item?.literal)));
       return Object.fromEntries(Object.entries(await propsOf(first, module, depth + 1)).filter(([key]) => listed.has(key) === (name === "Pick")));
     }
-    if (/^(?:Partial|Required|Readonly|PropsWithChildren|PropsWithRef|PropsWithoutRef)$/.test(name)) return propsOf(first, module, depth + 1);
+    if (name === "Partial" || name === "Required") {
+      const inner = await propsOf(first, module, depth + 1);
+      return Object.fromEntries(Object.entries(inner).map(([key, prop]) => [key, { ...prop, required: name === "Required" }]));
+    }
+    if (/^(?:Readonly|PropsWithChildren|PropsWithRef|PropsWithoutRef)$/.test(name)) return propsOf(first, module, depth + 1);
     if (/^(?:Parameters|ComponentProps\w*)$/.test(name) && first?.type === "TSTypeQuery") {
       const target = link.tag(module, typeName(first).split("."));
       return target?.value ? propsOfValue(target.value, target.module, depth + 1) : {};
@@ -362,9 +556,35 @@ export async function describeComponents({ root, scan, names }) {
   };
 
   const described = [];
+  // Resolve JSX references through the same imports and re-exports as the
+  // scanner. File and source line disambiguate names across libraries.
+  const definitions = new Map(scan.components.filter(item => item.uses).map(item =>
+    [item.file + "#" + (item.localName ?? item.name), item]));
+  function relationships(component, fn, module, placed) {
+    const uses = new Map();
+    function walk(node) {
+      if (node.type === "JSXOpeningElement" && node.name.type !== "JSXNamespacedName") {
+        const parts = tagParts(node.name);
+        if (/^[A-Z]/.test(parts[0])) {
+          const target = link.tag(module, parts);
+          const found = target?.value && definitions.get(target.module.file + "#" + target.value.name);
+          if (found && found !== component) uses.set(found, (uses.get(found) || 0) + 1);
+        }
+      }
+      for (const child of children(node)) walk(child);
+    }
+    if (fn?.body) walk(fn.body);
+    return {
+      consumers: Object.entries(component.usedIn).map(([file, count]) => ({
+        file, count, lines: placed.filter(({ entry }) => entry.file === file).map(({ node }) => node.loc.start.line),
+      })),
+      children: [...uses].map(([{ file, line, library, name }, count]) => ({ file, line, library, name, count })),
+    };
+  }
   for (const { component, name: label, path } of shown) {
     const module = modules.get(component.file);
-    const props = await propsOfValue(module.values[component.name], module);
+    const definition = module.values[component.localName ?? component.name];
+    const props = await propsOfValue(definition, module);
     const placed = uses.get(label);
     const sites = placed.map(({ entry, node }) => ({ file: entry.file, line: node.loc.start.line, ...reader.site(node, entry.module) }));
 
@@ -390,32 +610,84 @@ export async function describeComponents({ root, scan, names }) {
     const filler = {};
     const unfilled = [];
     // forwardRef and HTML-attribute props accept children without declaring them.
-    if (!props.children && sites.some(({ args }) => args.children)) props.children = { required: true, type: { type: "TSStringKeyword" }, module };
+    if (!props.children && sites.some(({ args }) => args.children)) props.children = { implicit: true, required: true, type: { type: "TSStringKeyword" }, module };
     for (const [name, prop] of Object.entries(props)) {
       const { kind, values } = await kindOf(prop.type, prop.module);
-      if (kind === "text" || kind === "number" || kind === "node") controls.push({ name, kind: kind === "node" ? "text" : kind, holdsContent: kind === "node", required: prop.required });
-      else if (kind === "function") controls.push({ name, kind });
+      const isIcon = iconName(name) && (kind === "node" || kind === "unknown" || kind === "function");
+      if (isIcon) controls.push({ name, kind: "icon", asComponent: kind !== "node", required: prop.required });
+      else if (kind === "text" && colorName(name)) controls.push({ name, kind: "color", required: prop.required });
+      else if (kind === "list" || kind === "tuple" || kind === "object") controls.push({ name, kind: kind === "object" ? "object" : "array", required: prop.required });
+      else if (kind === "text" || kind === "number" || kind === "node") controls.push({ name, kind: kind === "node" ? "text" : kind, holdsContent: kind === "node", required: prop.required });
+      else if (kind === "function") controls.push({ name, kind, required: prop.required });
       else if (kind === "flag" && !component.flags[name]) controls.push({ name, kind });
-      if (prop.required) {
+      if (isIcon) {
+        if (prop.required) filler[name] = iconSample(kind !== "node");
+      } else if (prop.required) {
         filler[name] = await sample(name, prop.type, prop.module);
+        if (kind === "text" && colorName(name)) filler[name] = "#035d47";
         if (filler[name] === undefined) unfilled.push(name);
       } else if (kind === "function") filler[name] = FN;
-      if (kind === "options" && !component.options[name]) component.options[name] = { values: Object.fromEntries(values.map((item) => [item, 0])), varies: 0 };
+      if (kind === "options" && !component.options[name] && !component.flags[name]) component.options[name] = { values: Object.fromEntries(values.map((item) => [item, 0])), choices: values, varies: 0 };
     }
+    const { inferred, providers, classes, recordings, propNames, childFallback } = inferredProps(definition?.fn, props, sites, module, link);
+    const example = examples[0] ?? sites[0];
+    const usage = placed[sites.indexOf(example)];
+    // Render controlled visibility at its open state when JSX supplies a
+    // dynamic flag. Respect literal choices and the original component API.
+    for (const key of ["show", "in"]) {
+      if (sites.some(site => Object.hasOwn(site.standIns, key)) && !sites.some(site => Object.hasOwn(site.args, key))) {
+        filler[key] = true;
+      }
+    }
+    if (!holdsContent && !childFallback && propNames.includes("children") && !props.children && !inferred.children && component.element && !/^(?:img|input|br|hr|video|svg|path|iframe)$/.test(component.element)) {
+      filler.children = "Example text";
+    }
+    if (sites.some(site => "target" in site.standIns && "show" in site.standIns && "placement" in site.args)) {
+      filler.target = { $element: true };
+    }
+    const host = usage && reader.host(usage.node, usage.entry, inferred);
+    const styles = [...themeFor(usage?.entry.file), ...new Set(placed.filter(({ entry }) => folderOf(entry.file) === folderOf(component.file) || entry === usage?.entry)
+      .flatMap(({ entry }) => entry.styles.map((file) => "/" + file)))];
+    // A sibling feature can own a shared class used by this component.
+    for (const [path, rules] of localRules) {
+      if (folderOf(path) === folderOf(component.file) && !styles.includes("/" + path) &&
+          rules.some(({ parent, name }) => classes.has(name) && (!parent || classes.has(parent)))) styles.push("/" + path);
+    }
+    for (const [name, hint] of Object.entries(inferred)) {
+      if (component.options[name] || component.flags[name]) continue;
+      const value = sites.find((site) => Object.hasOwn(site.args, name))?.args[name] ?? hint.value;
+      if (hint.fill && !Object.hasOwn(filler, name)) filler[name] = hint.value;
+      if (hint.hasDefault) for (const site of sites) delete site.standIns[name];
+      if (value?.$component || value?.$html || value?.$list || value?.$package || value?.$element || value?.$map || value?.$image) continue;
+      const kind = value?.$fn ? "function" : value?.$icon ? "icon" : Array.isArray(value) ? "array" :
+        typeof value === "boolean" ? "flag" : typeof value === "string" ? (colorName(name) ? "color" : "text") : typeof value;
+      controls.push({ name, kind, asComponent: hint.component, inferred: true, ...(typeof hint.value === "object" ? {} : { default: hint.value }) });
+    }
+    for (const [name, flag] of Object.entries(component.flags)) if (flag.default === true) filler[name] = true;
     // Nobody says what a dialog's own library accepts, but the project passing `open` shows that it opens.
     if (props.open || sites.some(({ args, standIns }) => "open" in args || "open" in standIns)) filler.open = true;
     // A picker needs a value that is really one of its choices.
     for (const example of [{ args: {} }, ...examples]) {
       const list = example.args.items ?? example.args.options ?? filler.items ?? filler.options;
       const first = Array.isArray(list) ? list[0]?.value ?? (Array.isArray(list[0]) ? list[0][0] : undefined) : undefined;
-      if (props.value && first !== undefined && example.args.value === undefined) example.args.value = first;
+      if ((props.value || inferred.value) && first !== undefined && example.args.value === undefined) example.args.value = first;
       if (example.args.value !== undefined && !examples.includes(example)) filler.value = example.args.value;
     }
+    // Preserve a short JSX call even when all its values are dynamic and
+    // therefore unavailable as control presets. Never pass it to the frame.
+    const usages = (examples.length ? examples : sites).slice(0, 8).map((site, index) => {
+      const { entry, node } = placed[sites.indexOf(site)];
+      const source = node.end - node.start <= 2000 ? entry.module.source.slice(node.start, node.end) : undefined;
+      return { file: site.file, line: site.line, source, index };
+    });
     described.push({
+      docs: { summary: description(definition), usages, props: propTable(definition, props, component, controls, propNames, sites, recordings) },
+      relations: relationships(component, definition?.fn, module, placed),
+      stories: component.stories, frameworks: frameworkProviders(component),
       name: label, path, file: component.file, line: component.line, uses: component.uses, files: Object.keys(component.usedIn).length, usedIn: component.usedIn, element: component.element,
       // Shown in its parent from the start only when every use we could follow ends up in the same one.
-      inside: inside.slice(0, 3).map(({ chain }) => chain), traced: inside, wrap,
-      options: component.options, flags: component.flags, controls, filler, unfilled, examples: examples.slice(0, 8),
+      inside: inside.slice(0, 3).map(({ chain }) => chain), traced: inside, wrap, host, styles,
+      options: component.options, flags: component.flags, controls, filler, unfilled, providers, recordings, examples: examples.slice(0, 8),
     });
   }
   for (const component of described) {
@@ -445,15 +717,22 @@ export async function describeComponents({ root, scan, names }) {
     for (const step of component.traced.flatMap(({ chain }) => chain)) { step.args = withStandIns(step.name, step.args, step.standIns); delete step.standIns; }
     component.start = { ...component.filler, ...component.chosen, ...component.examples[0]?.args };
     component.wrap &&= settle(component.wrap);
+    if (component.host) component.host.tree = settle(component.host.tree);
     delete component.chosen;
     // Every prop optional and nothing said: show its main words rather than an empty shape.
-    const texts = component.controls.filter(({ kind, name }) => kind === "text" && !/^(?:class(?:Name)?|id|style)$/.test(name));
+    const texts = component.controls.filter(({ kind, name, inferred }) => !inferred && kind === "text" && !/^(?:class(?:Name)?|id|style)$/.test(name));
     if (texts.length && !texts.some(({ name }) => component.start[name] !== undefined)) {
       const main = texts.filter(({ name }) => /^(?:children|label|title|heading|text|message|description|name|placeholder)$/.test(name));
       const first = texts.find(({ name, holdsContent }) => holdsContent && !/icon|image|avatar|logo|slot/i.test(name));
       for (const { name } of main.length ? main : first ? [first] : []) component.filler[name] = component.start[name] = name === "children" ? "Example text" : words(name);
     }
     if (component.filler.open) component.start.open = true;
+    // Element-only children must survive Children.only and cloneElement.
+    if (typeof component.start.children === "string" && /\bReactElement\b/.test(component.docs.props.find(prop => prop.name === "children")?.type)) {
+      const child = { $html: "div", args: { children: component.start.children } };
+      component.filler.children = component.start.children = child;
+      if (component.examples[0]?.args.children) component.examples[0].args.children = child;
+    }
   }
   // A parent counts only when the slot really takes content: not a click handler, a value or a list of data.
   const slotOf = ({ name, slot }) => described.find((item) => item.name === name)?.controls.find((control) => control.name === slot);
@@ -464,7 +743,13 @@ export async function describeComponents({ root, scan, names }) {
     for (const step of real.flatMap(({ chain }) => chain)) step.takesFunction = slotOf(step)?.kind === "function";
     component.inside = real.slice(0, 3).map(({ chain }) => chain);
     // Shown in its parent from the start only when that is where most of its uses are, and always the same one.
-    component.insideFirst = uses * 2 >= component.uses && new Set(real.map(({ chain }) => chain.at(-1).name)).size === 1;
+    component.insideFirst = uses * 2 > component.uses && new Set(real.map(({ chain }) => chain.at(-1).name)).size === 1;
+    // Positioned content relies on its owner's placement and visibility state.
+    const anchored = component.inside.find(chain => chain[0].slot === "children" && byName.get(chain[0].name)?.start.target?.$element);
+    if (anchored) {
+      component.inside = [anchored, ...component.inside.filter(chain => chain !== anchored)];
+      component.insideFirst = true;
+    }
     delete component.traced;
   }
   // Table.Row and the like are made to sit in their owner, so they always start there.
@@ -499,7 +784,7 @@ export function relatedTo(component, components) {
     found.add(item);
     look([item.filler, item.wrap]);
   };
-  look([component.start, component.wrap, component.examples.map(({ args }) => args)]);
+  look([component.start, component.wrap, component.host, component.examples.map(({ args }) => args)]);
   for (const step of component.inside.flat()) {
     add(step.name);
     look([step.args, components.find(({ name }) => name === step.name).start]);
@@ -520,7 +805,7 @@ export async function appStyles(root) {
     if (text) entry = file;
   }
   if (!text) return { entry: null, head, styles: [], htmlClass: "" };
-  const program = parser.parse(text, { sourceType: "module", errorRecovery: true, plugins: ["jsx", "typescript"] }).program;
+  const program = parser.parse(text, { sourceType: "module", errorRecovery: true, plugins: ["jsx", "typescript", "decorators-legacy"] }).program;
   const styles = program.body.filter((node) => node.type === "ImportDeclaration" && /\.(?:css|scss|less)$/.test(node.source.value))
     .map(({ source }) => (source.value.startsWith(".") ? `/${joinPath(folderOf(entry), source.value)}` : source.value));
   return { entry, head, styles, htmlClass: /<html[^>]*?className="([^"{}]*)"/s.exec(text)?.[1] || "" };

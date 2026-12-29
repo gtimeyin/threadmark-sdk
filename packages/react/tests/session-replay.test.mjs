@@ -238,6 +238,9 @@ test("feedback keeps a bounded replay summary tied to its stored replay", async 
   const { createFeedbackPayload } = await import("../src/core.js");
   const target = { tagName: "button", role: "button", accessibleName: "Pay", visibleText: "Pay", bounds: { x: 0, y: 0, width: 10, height: 10 }, locatorCandidates: { stableId: "pay", id: null, domPath: "button" }, route: "/checkout", capturedAt: "2026-10-16T00:00:00Z" };
   const base = {
+    // Keep generated metadata from matching the query value in the whole-payload check.
+    id: "feedback-replay",
+    now: "2026-10-16T00:00:24Z",
     projectKey: "demo",
     environment: "local",
     route: "/checkout",

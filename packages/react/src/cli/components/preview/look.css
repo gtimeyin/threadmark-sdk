@@ -1,18 +1,41 @@
-/* The look both pages share. It follows Threadmark's dashboard: same colours, type and controls, light and dark. */
-:root,:host{--page:#1e2b26;--sunk:#16221e;--line:rgba(251,250,246,.09);--line2:rgba(251,250,246,.18);--ink:#fbfaf6;--muted:#a3ada8;--link:#e0f354;--on:rgba(224,243,84,.12);--hover:rgba(251,250,246,.06);--shade:rgba(0,0,0,.28);color-scheme:dark}
-:root[data-theme=light],:host([data-theme=light]){--page:#fff;--sunk:#fbfaf6;--line:rgba(20,32,28,.1);--line2:rgba(20,32,28,.2);--ink:#14201c;--muted:#5e6662;--link:#035d47;--on:rgba(3,93,71,.1);--hover:rgba(20,32,28,.05);--shade:rgba(20,32,28,.05);color-scheme:light}
+/* Shared chrome for the local and embedded workspaces. */
+:root,:host {
+  --page:#192420;--sunk:#141d1a;--line:#ffffff18;--line2:#ffffff30;--ink:#f6faf8;
+  --muted:#a7b6b0;--link:#b4ebc9;--on:#254437;--hover:#ffffff0b;--shade:#0003;
+  --rail:#16201c;--accent:#e0f354;--accent-ink:#11251c;color-scheme:dark
+}
+:root[data-theme=light],:host([data-theme=light]) {
+  --page:white;--sunk:#f3f6f4;--line:#e3e8e5;--line2:#d1d9d5;--ink:#172722;
+  --muted:#60706a;--link:#035d47;--on:#e2f1ea;--hover:#132f240a;--shade:#183c2b0c;
+  --rail:#f9faf9;--accent:#035d47;--accent-ink:#fff;color-scheme:light
+}
 *{box-sizing:border-box}[hidden]{display:none!important}
-button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}:focus-visible{outline:2px solid #f15722;outline-offset:2px}
-.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;background:var(--page);color:var(--ink);font:400 14px/20px system-ui,sans-serif}
-.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:14px 32px;border-bottom:1px solid var(--line)}
-.tabs a,.pick{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:14px;text-decoration:none;white-space:nowrap}
-.tabs a:not([aria-current]):hover,.pick:not([aria-pressed=true]):hover{color:var(--ink);background:var(--hover)}.tabs [aria-current=page],.pick[aria-pressed=true]{background:var(--on);color:var(--link);font-weight:600}
-.pick{padding:0 10px;font-size:13px}.group{display:flex;flex-wrap:wrap;gap:4px}
-.field{width:100%;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:var(--page);font-size:13px}.field::placeholder{color:var(--muted);opacity:1}
-.btn{flex:none;min-height:34px;padding:0 13px;border:1px solid var(--line2);border-radius:6px;background:var(--page);font-weight:500}.btn:hover{background:linear-gradient(var(--hover),var(--hover)),var(--page)}
-main{display:flex;flex-direction:column;min-width:0;min-height:0}main>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:20px 32px 14px 24px}
-h1,h2{margin:0;font-size:19px;line-height:24px;font-weight:700;letter-spacing:-.035em}h3{margin:0 0 10px;font-size:14px;line-height:20px;font-weight:600}
-.muted{color:var(--muted);font-size:13px}.mono{font:400 13px/20px "Threadmark Mono",ui-monospace,monospace}
-aside{border-left:1px solid var(--line);overflow:auto;padding:20px 24px}
-@media(max-width:640px){.tabs{padding:12px 18px;flex-wrap:nowrap;overflow-x:auto}.tabs a{flex:none}main>header{padding:16px 18px 12px}}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}:focus-visible{outline:2px solid #ed602c;outline-offset:2px}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;background:var(--page);color:var(--ink);font:400 14px/20px "Threadmark UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.tabs{display:flex;align-items:center;gap:4px;padding:0 18px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.tabs a,.pick{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:13px;line-height:18px;font-weight:500;text-decoration:none;white-space:nowrap}
+.tabs a{flex:none;min-height:48px;border-radius:0;position:relative}
+.tabs a:first-child{gap:9px;padding-left:3px}
+.tabs a:first-child::before,.identity h2::before{content:"";display:inline-block;width:13px;height:13px;background:linear-gradient(currentColor,currentColor) 0 0/5.5px 5.5px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/5.5px 5.5px no-repeat,linear-gradient(currentColor,currentColor) 0 100%/5.5px 5.5px no-repeat,linear-gradient(currentColor,currentColor) 100% 100%/5.5px 5.5px no-repeat;transform:rotate(45deg);color:var(--link);flex:none}
+.token-divider{margin:0 1px 0 10px;padding:0 4px 0 18px;border-left:1px solid var(--line2);color:var(--muted);font-size:12px}
+.tabs a:not([aria-current]):hover,.pick:not([aria-pressed=true]):hover{color:var(--ink);background:var(--hover)}
+.tabs [aria-current=page],.pick[aria-pressed=true]{color:var(--link);font-weight:600}
+.tabs [aria-current=page]::after{content:"";position:absolute;inset:auto 6px -1px;height:3px;border-radius:3px 3px 0 0;background:var(--link)}
+.tabs a:focus-visible{outline-offset:-3px}
+.pick[aria-pressed=true]{background:var(--on)}
+.group{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.field{width:100%;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:7px;background:var(--page);font-size:13px;box-shadow:0 1px 2px var(--shade)}
+.field::placeholder{color:var(--muted);opacity:1}
+.btn{flex:none;min-height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:7px;background:var(--page);font-size:13px;font-weight:500;box-shadow:0 1px 2px var(--shade)}
+.btn:hover{background:linear-gradient(var(--hover),var(--hover)),var(--page)}
+.btn.primary,.variant-row:nth-child(2) .btn{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+main>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:18px 22px}
+h1,h2{margin:0;font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.04em}
+h3{margin:0 0 12px;font-size:14px;line-height:20px;font-weight:600;letter-spacing:-.02em}
+.muted{color:var(--muted);font-size:13px}
+.mono{font:400 12px/18px "Threadmark Mono",ui-monospace,monospace}
+aside{border-left:1px solid var(--line);overflow:auto;padding:20px}
+@media(max-width:640px){.tabs{padding:0 12px}.tabs a{min-height:44px}main>header{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

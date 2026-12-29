@@ -1,0 +1,20 @@
+{
+  "name": "threadmark-frameworks-example",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@angular/common": "20.3.36",
+    "@angular/compiler": "20.3.36",
+    "@angular/core": "20.3.36",
+    "@angular/platform-browser": "20.3.36",
+    "@mdx-js/mdx": "3.1.1",
+    "@playwright/test": "^1.55.0",
+    "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "@vitejs/plugin-vue": "5.2.4",
+    "rxjs": "7.8.2",
+    "svelte": "5.63.0",
+    "tslib": "2.9.1",
+    "vite": "6.4.2",
+    "vue": "3.5.48"
+  }
+}

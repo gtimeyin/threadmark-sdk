@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Threadmark review library</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8f6;color:#182e25;font:15px/1.5 system-ui,sans-serif}
+header,main{padding:24px clamp(16px,4vw,64px)}header{background:#192420;color:#f7fffa}
+header,nav,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1,h2,h3,p{margin:0 0 10px;overflow-wrap:anywhere}h1,h2{font-size:21px;letter-spacing:-.04em}h1{margin:0 auto 0 0}h3{margin-top:24px;font-size:16px}
+main{display:grid;gap:28px;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);max-width:1720px;margin:auto}
+button,select,input,textarea{color:inherit;font:inherit;border:1px solid #b9c8c0;border-radius:7px;background:white;padding:8px 12px;max-width:100%}
+button,select{cursor:pointer;font-size:14px;font-weight:500}button:hover{border-color:#035d47}
+:focus-visible{outline:3px solid #ed602c;outline-offset:3px}
+header button{color:#182e25;background:#e0f354;border-color:transparent}
+button:disabled{opacity:.65;cursor:default}nav{margin-bottom:18px}nav select{flex:1;min-width:0}
+label{display:block;margin:12px 0 5px;font-weight:500}input,textarea{width:100%;font-size:16px}textarea{resize:vertical;min-height:100px}
+img{display:block;width:100%;border-radius:9px;border:1px solid #dbe2df;margin-bottom:12px}
+small,.hint{font-size:13px;color:#52675f}article{padding:12px 0;border-top:1px solid #dbe2df;overflow-wrap:anywhere}
+article p{white-space:pre-wrap;margin:6px 0}article small{display:block}
+.approve{background:#035d47;color:white;border-color:#035d47}.actions{gap:6px;margin-top:10px}
+#status{margin:10px 0;color:#035d47}#meta{margin-bottom:18px}
+@media(max-width:800px){main{grid-template-columns:100%}header{padding-block:16px}}
+</style>
+</head>
+<body>
+<header><h1>Threadmark · Review library</h1><button id="download" disabled>Download feedback</button></header>
+<main>
+<section>
+<nav aria-label="Library"><label for="pick">Snapshot</label><select id="pick"></select></nav>
+<img id="preview" alt=""><p class="hint" id="meta"></p>
+<p class="hint">These are static snapshots. Your feedback stays in this tab until you download it. Send the JSON file back to the person who shared this library.</p>
+</section>
+<section>
+<h2 id="title"></h2>
+<label for="author">Your name</label><input id="author" maxlength="80" autocomplete="name">
+<label for="note">Comment</label><textarea id="note" maxlength="4000" placeholder="What works or needs changing?"></textarea>
+<div class="actions"><button id="comment">Comment</button><button class="approve" id="approve">Approve</button><button id="request">Request changes</button></div>
+<p id="status" role="status"></p><h3>Feedback</h3><div id="history"></div>
+</section>
+</main>
+<script id="library" type="application/json">/*LIBRARY_DATA*/</script>
+<script>
+const get = id => document.getElementById(id);
+const snapshots = JSON.parse(get("library").textContent);
+const responses = [];
+const drafts = new Map();
+const pick = get("pick");
+const statusLine = get("status");
+const note = get("note");
+let selected, dirty = false;
+function text(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+function historyForSnapshot() {
+  const items = [...selected.feedback, ...responses.filter(item => item.revision === selected.id)];
+  const history = get("history");
+  history.replaceChildren();
+  if (!items.length) history.append(text("small", "No feedback yet."));
+  for (const item of items.reverse()) {
+    const row = document.createElement("article");
+    row.append(text("strong", item.author + " · " + item.action), text("small", new Date(item.time).toLocaleString()), text("p", item.note));
+    history.append(row);
+  }
+}
+function show() {
+  if (selected) drafts.set(selected.id, note.value);
+  selected = snapshots[pick.selectedIndex];
+  const title = selected.name + " · " + selected.variant;
+  get("title").textContent = title;
+  get("preview").src = selected.png;
+  get("preview").alt = title;
+  get("meta").textContent = selected.width + " × " + selected.height + " · " + new Date(selected.date).toLocaleString();
+  note.value = drafts.get(selected.id) || "";
+  statusLine.textContent = "";
+  historyForSnapshot();
+}
+function record(action) {
+  const author = get("author").value.trim();
+  if (!author) { statusLine.textContent = "Enter your name first."; get("author").focus(); return; }
+  if (!note.value.trim() && action === "Comment") { statusLine.textContent = "Write a comment first."; note.focus(); return; }
+  if (responses.length >= 2000) { statusLine.textContent = "Download this batch before starting a new review."; return; }
+  responses.push({ id: crypto.randomUUID(), revision: selected.id, author, action, note: note.value.trim(), time: Date.now() });
+  dirty = true;
+  note.value = "";
+  historyForSnapshot();
+  get("download").disabled = false;
+  statusLine.textContent = "Added to this review. Download feedback when you finish.";
+}
+for (const [index, item] of snapshots.entries()) pick.add(new Option((index + 1) + " · " + item.name + " · " + item.variant, item.id));
+pick.onchange = show;
+get("comment").onclick = () => record("Comment");
+get("approve").onclick = () => record("Approved");
+get("request").onclick = () => record("Changes requested");
+get("download").onclick = () => {
+  const file = new Blob([JSON.stringify({ format: "threadmark-feedback/1", items: responses })], { type: "application/json" });
+  const link = document.createElement("a");
+  link.download = "threadmark-feedback.json";
+  link.href = URL.createObjectURL(file);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  dirty = false;
+  statusLine.textContent = "Send the downloaded file back to the library owner.";
+};
+addEventListener("beforeunload", event => {
+  if (dirty) { event.preventDefault(); event.returnValue = true; }
+});
+show();
+</script>
+</body>
+</html>

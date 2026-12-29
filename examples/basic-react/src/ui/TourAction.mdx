@@ -1,0 +1,19 @@
+import { TourAction, Eyebrow } from "./Labels.jsx"
+
+# Tour actions
+
+Help people understand what happens when they press the button. Use a verb and the name of the activity. Keep one primary action per section.
+
+## Compose a welcome panel
+
+<Eyebrow>New here?</Eyebrow>
+
+<TourAction onClick={event => { event.currentTarget.textContent = "Tour started" }}>Take the tour</TourAction>
+
+## When the tour is unavailable
+
+Keep the reason beside the action so people can find it without hovering.
+
+<TourAction disabled>Tour unavailable</TourAction>
+
+Finish setting up your workspace to start the tour.

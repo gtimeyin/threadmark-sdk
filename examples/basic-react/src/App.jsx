@@ -7,6 +7,7 @@ import { createLocalPageReviewer } from "./localPageReviewer.js";
 import { createFeedbackStore } from "./feedbackStore.js";
 
 import welcomeTour from "./tours/welcome.tour.json";
+import { Eyebrow, TourAction } from "./ui/Labels.jsx";
 
 function readJson(key, fallback) {
   try {
@@ -26,7 +27,7 @@ function writeJson(key, value) {
 
 function TourButton() {
   const tours = useThreadmarkTours();
-  return <button type="button" className="tour-button" onClick={() => tours.start("parcel-welcome")}>Take the tour</button>;
+  return <TourAction onClick={() => tours.start("parcel-welcome")}>Take the tour</TourAction>;
 }
 
 const IGNORED_SELECTORS = [".analytics-internal", ".event-log"];
@@ -87,7 +88,7 @@ function FeedbackLog({ entries, onClear }) {
     <aside className="event-log" aria-labelledby="event-log-title">
       <div className="event-log__header">
         <div>
-          <span className="eyebrow">Consumer callback</span>
+          <Eyebrow>Consumer callback</Eyebrow>
           <h2 id="event-log-title">Feedback payloads</h2>
         </div>
         <button type="button" onClick={onClear} disabled={!entries.length}>
@@ -431,7 +432,7 @@ export function App() {
       <main id="top">
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero__copy">
-            <span className="eyebrow">Standalone consumer fixture</span>
+            <Eyebrow>Standalone consumer fixture</Eyebrow>
             <h1 id="hero-title" {...threadmarkTarget("release-hero-heading")}>
               Ship a calmer release process.
             </h1>
@@ -459,7 +460,7 @@ export function App() {
         <section className="target-section" id="review-targets" aria-labelledby="targets-title">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">One annotation surface</span>
+              <Eyebrow>One annotation surface</Eyebrow>
               <h2 id="targets-title">Click, highlight, or drag</h2>
             </div>
             <p>Threadmark infers the right context from the gesture and always opens the same comment popover.</p>
@@ -525,7 +526,7 @@ export function App() {
         <section className="privacy-section" id="privacy-boundaries" aria-labelledby="privacy-title">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">Selection boundaries</span>
+              <Eyebrow>Selection boundaries</Eyebrow>
               <h2 id="privacy-title">Sensitive and ignored by design</h2>
             </div>
             <p>Click and text selection skip these panels; area snapshots mask them before review.</p>

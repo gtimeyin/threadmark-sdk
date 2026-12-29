@@ -4,6 +4,34 @@ An isolated, in-page review overlay for collecting structured feedback on live p
 
 > **Beta:** This package captures feedback in the page and hands it to your app through callbacks. It makes no network requests and saves nothing by itself: storage, screenshot upload, sign-in and notifications are yours to provide (see [Setting up your own storage](#setting-up-your-own-storage)). To use Threadmark Cloud instead of your own backend, see [SDK, your backend, or Cloud](#sdk-your-backend-or-cloud).
 
+## Mount feedback in any framework
+
+React apps can continue using `<Threadmark />`. To add feedback to Vue, Svelte, Angular, Web Components or plain JavaScript, import the standalone entry in the browser. It includes a private React renderer for the same Shadow DOM overlay. Your application doesn't need a React installation, React types or Storybook. Load the entry only where review is enabled.
+
+```js
+import { mountThreadmark } from "threadmark-react/overlay";
+
+const review = mountThreadmark({
+  projectKey: "my-public-project-key",
+  environment: "local",
+  onFeedbackCreate(feedback, context) {
+    // Hand feedback and evidence to your own storage here.
+  },
+});
+review.update({ route: "/orders" });
+// When the app root is destroyed
+review.unmount();
+```
+
+Mount once at the application root. Pass the same options and callbacks as `ThreadmarkProps`. Updates merge with existing options. Unmounting twice is safe. Production stays disabled. Preview and staging require explicit activation and an allowed hostname.
+
+| App | Mount | Cleanup |
+| --- | --- | --- |
+| Vue | `onMounted(() => { review = mountThreadmark(options) })` | `onUnmounted(() => review?.unmount())` |
+| Svelte | `onMount(() => mountThreadmark(options).unmount)` | Svelte calls the returned function |
+| Angular | Call `mountThreadmark(options)` in `afterNextRender` and retain the handle | Call `review?.unmount()` in `ngOnDestroy` |
+| Web Components | Set `this.review = mountThreadmark(options)` in the app shell's `connectedCallback` | Call `this.review?.unmount()` in `disconnectedCallback` |
+
 ## SDK, your backend, or Cloud
 
 This package is the capture layer. Everything that involves other people needs a backend, either yours or Threadmark Cloud.
@@ -474,10 +502,10 @@ Ids built at runtime can't be checked by reading the code. Template ids such as 
 
 ## List your components (experimental)
 
-`threadmark components scan` reads your project and lists the React components it shares: your own, shadcn's, or a mix. There's nothing to set up or import.
+`threadmark components scan` finds shared React, Vue, Svelte and Angular components and Web Components. Scanning is local and reads source files without importing the application.
 
 ```bash
-npx threadmark components scan
+npx threadmark-react@0.1.0-beta.16 components scan
 ```
 
 It prints a summary and saves `threadmark.components.json` in the scanned folder. Your code is only read, never run, and nothing is uploaded. The file holds names, options, file paths, counts and token values, but no source code.
@@ -488,27 +516,228 @@ It prints a summary and saves `threadmark.components.json` in the scanned folder
 | `components` | Each component's file, how often it's used, and which files use it. `options` lists choices such as `variant` with a count for each, `flags` lists on/off props, and `element` is the HTML tag it renders |
 | `plainHtml` | Plain `<button>`, `<input>` and similar outside your library, with the component that renders the same tag. Some will be there for a reason |
 | `packages`, `icons` | Components rendered from outside packages, and icon folders, which are counted but not listed |
-| `tokens` | CSS variables set for the whole page, exactly as written, with their dark value |
+| `tokens` | CSS variables set for the whole page, their dark values and source files. `darkFile` identifies a separate dark stylesheet. `duplicates` lists other files that declare the same name for the same theme |
 
 - **Counts are from your code, not your traffic.** Stories, tests and playgrounds are counted apart, as `exampleUses`.
 - **`varies`** counts uses whose value is decided while the page runs, so the code alone can't say.
 - **`guessed: true`** marks options worked out from repeated use, because the component has no types to read.
+- Libraries inferred from usage list their `definitionFiles`. Other files in the same folder still count as consumers.
+- Where files disagree, the last declaration in scan order wins for each theme. Check the other definitions against the stylesheets your page actually loads.
 
 Options: `--root <dir>` scans another folder, `--out <file>` saves somewhere else, and `--json` prints the result without saving. It exits with 1 when no shared components are found. A file that isn't an earlier scan is never replaced.
 
-The scan reads React in `.js`, `.jsx`, `.ts` and `.tsx`. It follows `tsconfig` paths, workspace packages and re-exports. It doesn't read Vue, Svelte or Astro files, aliases set only in a bundler config (apart from `@/` and `~/`), or inherited types from outside packages.
+The scan follows local imports, common `tsconfig` aliases, workspace packages and re-exports. Dynamic registrations, aliases available only at runtime, inherited external types and Astro files can fall outside the scan.
+
+### Framework support
+
+Use the same `components scan`, `preview`, `check` and `build` commands for individual frameworks or a mixed project. Install Vite in the project. Threadmark uses the project's installed runtime and plugins. Only React projects need React peers for the CLI. For framework-independent feedback, see [Mount feedback in any framework](#mount-feedback-in-any-framework).
+
+| Source | Project packages | Supported inputs |
+| --- | --- | --- |
+| React JSX or TSX | React 18+ and React DOM | React props, JSX examples and Threadmark stories |
+| Vue 3 `.vue` | `vue`, `@vitejs/plugin-vue` | `defineProps`, local TypeScript declarations, defaults, Options API props and default slot text |
+| Svelte 5 `.svelte` | `svelte`, `@sveltejs/vite-plugin-svelte` | Destructured `$props()`, legacy `export let` and literal bindings |
+| Angular 20.3 standalone components | Matching `@angular/core`, `@angular/common`, `@angular/compiler`, `@angular/platform-browser`, RxJS and tslib | Element selectors, `@Input`, signal inputs, inline or local templates and styles |
+| Web Components | Vite and any library the element imports | Literal `customElements.define` registrations or `@customElement`, observed attributes, setters and property declarations |
+
+Open **Docs** for generated reference pages and usage examples. Save named variants and use **Export JSON** with `components check --variants`. Each change remounts the native component in its own frame. The preview does not bootstrap the whole application. Application-specific providers, dynamic component selection, named slots and complex projected content may need additional integration. The Angular preview uses JIT and a zoneless application. All five frameworks support stories, MDX guides and source generation. React preview providers are specific to React.
+
+Try the four native renderers in the repository's `examples/frameworks` workspace. The project includes ordinary consumers, separate stories with play tests, and interactive MDX pages. Automatic checks use the consumers alone.
 
 ## Preview your components (experimental)
 
 `threadmark components preview` shows those components live on a local page, with controls to change them. There are no stories to write: each one starts from values your code already uses.
 
 ```bash
-npx threadmark components preview
+npx threadmark-react@0.1.0-beta.16 components preview
 ```
 
-It prints a link to open. Tabs along the top lead to **Components** and to each sort of design token you have: **Colors**, **Typography**, **Spacing** and so on.
+The versioned command works even with an older SDK installed. It prints a link to open. Tabs along the top lead to **Components** and to each sort of design token you have, including **Colors**, **Typography** and **Spacing**.
+
+The dashboard remembers your selection in this browser by an identifier derived from the local project folder. The folder path stays on your machine. If you move your checkout, select it again.
 
 In **Components**, pick a component, change its options and text, see it on its own or inside the parent your code puts it in, try it at phone, tablet and desktop widths, and copy the code for what you made.
+
+- **Canvas** lets you set a preset or custom background, toggle the dot grid and expand the preview. Press Escape to return. Named variants include the background and grid.
+- **Docs** shows the current component markup, the source locations and usage examples, plus a prop table with TypeScript types, required or optional status, literal defaults and available JSDoc. JavaScript props inferred from usage are marked **Inferred**. Open an example in the canvas to try it with generated values for dynamic expressions. Restart the CLI to refresh the scan after changing declarations.
+- **Accessibility** runs axe-core locally against the rendered component and its surroundings, including portals. Failed rules include affected selectors and suggested fixes. Review incomplete checks separately. Nested frames are excluded. Check generated sample values and parent components before treating a finding as a production defect. Test keyboard use and screen reader behavior manually.
+- **Share** creates a portable review library. Add a snapshot for each component or variant, check the images for private content, then choose **Download library**. The resulting HTML works offline. It includes images, names and prior feedback. Form fields and embedded media are hidden, but visible text and images can still contain sensitive information. Source, local paths and JS props are excluded.
+- **Map** lists the source files and lines that use the component. Choose a shared child to open its map. These connections come from JSX and template references in the scan. Dynamic calls and components outside the scan may be missing.
+- **Changes** in Threadmark Cloud opens a team comparison of the current screenshot and layout against a shared baseline. The project, relative file, component name, variant name and width preset identify the baseline across checkouts. Check the image before you confirm a save. Visible text or images can be sensitive. **Comments** shares notes and thread links with project members and owners. The CLI never receives Cloud credentials or team feedback.
+- **Compare with Figma** lets a project member check the visible component root against an approved design in Threadmark Cloud. The preview sends the dashboard a masked capture and selected root styles. Pixel comparison requires one fully visible root and a design image of the same size. The comparison stays in the browser. Only the approved design link and optional reference image are shared when an owner confirms.
+
+In the standalone preview, **Save baseline** compares visible elements in DOM order, their positions, dimensions and selected computed styles. Edit a control or change your code, then **Check again**. Keep the same canvas dimensions. Each component and width preset has one local layout baseline per checkout and preview origin in this browser. If storage is unavailable, it lasts for this visit. The layout check handles up to 300 visible elements and displays the first 100 differences.
+
+In the standalone preview, **Changes → Save screenshot** adds a separate PNG baseline for the component, parent, named variant and width preset. Reopen **Changes** or choose **Compare pixels** to see the changed pixel count, percentage and mask at matching dimensions. The dot grid is omitted. Rendered text, images and browser font metrics affect comparisons. Use the same browser and stable sample data. Dynamic media and complex CSS can differ from the live view.
+
+To collect feedback, open the downloaded HTML in a browser, select a snapshot and enter your name. Comment, approve or request changes, then choose **Download feedback** before closing the tab. Return the JSON file to the owner. In the original preview, **Share → Import feedback** merges responses by snapshot and ignores duplicates. A new snapshot starts a separate review. Downloads are manual and reviewer names are self-reported. Use these decisions for design feedback only.
+
+Local screenshot baselines and the review library are stored in IndexedDB for this browser origin and checkout. If storage is blocked they last only for the visit. Keep the same preview port for imports. Removing a snapshot removes its feedback. No review files are automatically sent anywhere.
+
+**Controls** reads TypeScript props and infers common JavaScript inputs from destructuring, member access, array callbacks and literal examples. It supplies sample rows and nested values for missing data. The color picker also accepts CSS text. Icon controls support both React nodes and component props. Edit arrays and objects as JSON. Invalid edits leave the last valid preview in place. Callback controls can log calls, sync common `onChange` values, return a boolean or leave a handler unset.
+
+**Variants** saves the current props, parent, width and background. Enter a name and choose **Save**, then use **Saved variants** to restore it. **Reset** discards edits to the selected variant. Select **Default** to return to the original preview. Edit a saved variant and choose **Update**, or enter a different name to keep both. Delete requires a second click. Variants live in this browser for this origin (including port), checkout, file and component. In a storage-blocked frame they last for the current page only. Use sample data, and keep secrets out of the controls.
+
+In Cloud, **Team variants** lets you review and explicitly share changed scalar
+controls and canvas settings. A project member can apply a named state to a
+compatible component in another checkout. The Cloud **Map**, **Tokens** and
+**Health** views read local dependency metadata, CSS tokens and accessibility
+summaries. Browser-only variants remain local unless you choose to share a state.
+
+### Threadmark stories and optional Storybook compatibility
+
+Threadmark stories are the default for React, Vue, Svelte, Angular and Web Components. Add a file such as `Button.threadmark.js` beside a component. You can also use `.threadmark.jsx`, `.threadmark.ts` or `.threadmark.tsx`. Export the component metadata and a named object for each state. Threadmark runs these stories locally, even when Storybook is installed. No Storybook packages or configuration are required.
+
+```js
+import Button from "./Button.vue";
+
+export default { component: Button };
+export const Ready = {
+  args: { label: "Save" },
+  async play({ canvasElement, step }) {
+    await step("Save", () => canvasElement.querySelector("button").click());
+  },
+};
+```
+
+| Framework | Story component | Custom rendering in the local runner |
+| --- | --- | --- |
+| React | An imported function or class | JSX or a React element |
+| Vue | Default import from `.vue` | Vue component options with setup and template, or a VNode |
+| Svelte | Default import from `.svelte` | `{ Component, props }` |
+| Angular | Exported standalone class | `{ props }` or a template bound to props, with optional module imports |
+| Web Components | Import the registration module and use the literal tag, such as `component: "publish-action"` | A DOM node or a Lit template when the app supplies Lit |
+
+The default mount uses the component and args. The native adapters also accept DOM output. Use `canvasElement` for DOM checks and `shadowRoot` for open shadow trees. Framework-specific addons, dependency injection configurations and custom render contracts outside the table can require additional integration.
+
+**Automatic preview** stays selected when you open a component. Pick a named story under **Controls → Stories** to run it. Its link, saved variants and screenshots are specific to that story. **Interactions** runs its optional `play` function and shows each named step. **Debug** pauses before the first step. Use **Next step**, **Continue** or **Run again** to inspect a failure. CI waits for completion and fails on setup or assertion errors.
+
+#### Existing Storybook projects
+
+To keep importing existing Component Story Format (CSF) files, add `--storybook` to each command where you want them. The option adds CSF alongside Threadmark stories. The picker lists Threadmark stories first and marks imported stories with “Storybook”. Source files stay in place.
+
+```bash
+npx threadmark components scan --storybook
+npx threadmark components preview --storybook
+npx threadmark components check --stories --storybook
+npx threadmark components build --storybook --out dist/library --version v1
+```
+
+Use `--stories --storybook` with existing Storybook visual baselines. Plain `--stories` checks only Threadmark stories and uses the report mode `stories`. Keep a separate baseline for that inventory. Automatic checks exclude both formats.
+
+Keep your `*.stories.tsx`, `*.stories.jsx`, `*.stories.ts` or `*.stories.js` files beside your code. The scanner follows the default export's `component` to a local component or a registered custom element.
+
+The importer supports [Component Story Format](https://storybook.js.org/docs/writing-stories/csf) object stories, functions and bound templates. It combines component and story args, render functions, decorators and simple argTypes options and mappings. Literal `includeStories` and `excludeStories` arrays and regular expressions filter the list. The scan records file names, lines and exports in `components[].stories` and reports unsupported modules under `checked.storyIssues`. Stories alone add no application uses.
+
+On Node 22.5+, the scanner can read literal `stories` patterns in `.storybook/main.*` to exclude custom story paths from app usage. It never runs that file. Only `--storybook` indexes matching CSF files or reports configuration errors. It also recognizes `preview.meta()` and `meta.story()` with a local component. For standard CSF the selected story loads `.storybook/preview.*`. React stories use the project's [React portable stories](https://storybook.js.org/docs/api/portable-stories/portable-stories-vitest) runtime when available. Keep compatible versions of `storybook` and `@storybook/react` installed in the app for globals, testing helpers, custom mounts and factory stories. The compatibility tests use 11.1.2. Plain CSF, decorators, loaders and native DOM plays can also run without those packages.
+
+React projects with portable stories can use `canvas`, `userEvent` and `expect` from the Storybook testing API to find controls, type, click and assert results.
+
+For network mocks, use MSW 2 handlers in `parameters.msw.handlers` (arrays or named groups). The app must resolve `msw` and `@mswjs/interceptors`. The preview adapts `msw-storybook-addon` inside the story frame and intercepts fetch and XHR without registering a service worker. With mocks active, unmatched external requests, writes and `/api` requests receive 503.
+
+Only preview projects you trust. Vite loads project code and the selected story executes in the browser. Dynamic Storybook configuration and arbitrary addon or builder plugins still need Storybook. Automatic checks run separately and never import the stories or their preview configuration.
+
+### Publish an interactive library
+
+Build a standalone static site from your trusted project. The site includes the live canvas, controls, stories, authored guides, tokens and local checks. Visitors need a browser. The build uses Vite and the frameworks installed in the project.
+
+```bash
+npx threadmark components build --out dist/library --version v1
+npx threadmark components build --out dist/library --version v2
+```
+
+Serve the entire output directory over HTTP or HTTPS on a static host. Keep previous versions in the same directory between deployments. The root opens the latest release and the version picker links to earlier builds. Each version has permanent component links such as `v1/#TourAction`. Reusing a version label fails. Use a dedicated output directory. The build refuses unrelated nonempty directories.
+
+Use `--no-setup` for an automatic-only site. Default builds include project preview setup, Threadmark stories and MDX. Add `--storybook` to include CSF. Publication is separate from building. Review the output before sharing because the compiled client code, sample content, file names, usage snippets, tokens and any embedded client-side environment values are visible to visitors. Host private projects behind your own access controls. Browser-saved variants and feedback stay local. Static sites have no source writer.
+
+### Author guides with MDX
+
+Install `@mdx-js/mdx` v3 as a development dependency in your app. Add `Button.mdx` beside the component or name the page after its source file. Place shared principles and guidelines under `docs/design-system/` or use the suffix `.threadmark.mdx`. Open **Docs** to switch between guides and the generated reference. Native MDX can import real components and compose interactive examples.
+
+```mdx
+import { Button } from "./Button.jsx"
+
+# Primary actions
+
+Use a clear verb. Keep one primary action per section.
+
+<Button onClick={event => { event.currentTarget.textContent = "Saved" }}>Save changes</Button>
+```
+
+For Vue and Svelte use a default component import. For Angular import the named class. Write the component as an MDX element, for example `<ApprovalAction label="Approve" count={2} />`. For a custom element, import its registration module and write its tag. Use direct imports of scanned components for live examples. Native-only projects use Threadmark's DOM renderer for Markdown, HTML and these component mounts. React projects retain React MDX semantics.
+
+Only include trusted MDX. Each guide runs in a dedicated document. Storybook-specific addon blocks still require their own runtime. Automatic checks skip guide code.
+
+### Save variants as stories
+
+Start a local preview with `npx threadmark components preview --write-stories`. Save a named variant, choose **Save as story**, review the destination and code, then choose **Create story**. The default is `.threadmark.jsx` for React and `.threadmark.js` for the other frameworks. Restart the preview to see your story. For an optional `.stories.jsx` or `.stories.js` export, choose **Use Storybook CSF** during review and restart with `--storybook`. Enabling imports leaves the default save format unchanged. The writer creates a new sibling file with exclusive creation. Existing files stay untouched. It accepts component and variant data on the local origin only. The normal preview stays read-only.
+
+The generated story captures the saved component args, including simple callback stubs. Check the output for private values. Runtime services, decorators, custom renders and parent layouts are not reproduced. Complex runtime inputs can require hand-authored stories. **Export JSON** saves all the selected component's named variants for visual checks, including parent and canvas settings.
+
+### Check components in CI
+
+Install `threadmark-react` and Playwright in the app. After a clean install, run these commands in CI. The second check runs authored stories. It is optional and works without Storybook.
+
+```bash
+npx playwright install --with-deps chromium
+npx threadmark components check --a11y --out reports/automatic.json
+npx threadmark components check --stories --a11y --out reports/stories.json
+```
+
+Each command starts a local preview, opens each case in a fresh browser context and shuts down. The default Chromium run checks in-use components across all libraries with project setup, stories and fixtures excluded. The separate `--stories` run checks named Threadmark exports, including stories for components without application uses. Neither run uses `threadmark.preview.*`. Use `--root <dir>` or `--library <folder>` to narrow the scope. Output paths are relative to the working directory.
+
+Check multiple browsers, color schemes and viewport sizes together. Add `--variants <file>` to replay exported variants as a separate inventory. Add `--stories` for variants saved on a Threadmark story, or `--stories --storybook` to include CSF.
+
+```bash
+npx playwright install --with-deps chromium firefox webkit
+npx threadmark components check --browser chromium,firefox,webkit --theme light,dark --viewport 390x844,1280x800 --variants TourAction.variants.json --baseline ci/variants.json --update-baseline
+npx threadmark components check --browser chromium,firefox,webkit --theme light,dark --viewport 390x844,1280x800 --variants TourAction.variants.json --baseline ci/variants.json --out reports/variants.json
+```
+
+The first run creates a baseline after all cases pass. Review it and keep it under source control. Each matrix entry uses a native browser screenshot and is identified by component, optional story and variant, browser, theme and size. Explicit viewports override saved widths. Themes set the browser color scheme, the document's `data-theme` and its `dark` class. A fixed background saved with a variant is preserved. Reports record pixel hashes and failures without raw prop values. Keep the default baseline separate from each matrix. Pin browser versions, OS and fonts for repeatable results.
+
+An empty run, unreadable input for that mode, a failed render, invisible content or a failed check exits with 1. Invalid options exit with 2. `--a11y` fails on axe violations and lists incomplete checks for human review. `--json` prints the same versioned report as `--out`, with separate rendered and passed counts. Keep artifacts private if file names or labels are sensitive.
+
+For visual regression checks, review the initial output and create a baseline in a stable environment. Commit the baseline and run the comparison on pull requests.
+
+```bash
+npx threadmark components check --baseline ci/automatic.json --update-baseline
+npx threadmark components check --baseline ci/automatic.json --out reports/automatic.json
+```
+
+The baseline records dimensions and exact pixel digests. Added, missing or changed previews fail comparison. Only an explicit update after all checks pass can replace it. Use separate files for automatic and story runs. Pin Chromium, fonts and the OS for comparisons. Live clocks, images and other changing content can affect pixels.
+
+### Optional preview providers and fixtures
+
+Automatic previews follow props into child components and helpers. They can infer nested lists, callback results, image blobs and simple context values. If a component measures siblings through a ref, the preview can reuse the surrounding JSX. Generated samples are for inspecting the UI. They cannot reproduce every service response or recording format.
+
+Run `threadmark components preview --no-setup` to check the automatic result even when a preview file exists. This skips project providers, prop overrides and Storybook imports.
+
+The analyzer follows common `Promise.all` results through React state and preserves declared defaults for dynamic values. For an unresolved prop passed to `new Replayer(...)` from `rrweb`, the preview uses the project's own recorder in a temporary, non-interactive frame. It records a generated progress indicator there. The recorder never runs against the dashboard or the editor. The resulting events stay in memory and are excluded from saved variants and copied JSX.
+
+If a component needs context or domain data, put `threadmark.preview.tsx` or `threadmark.preview.jsx` at the app root. Restart the preview after adding it. Both exports are optional. This file runs in the preview frame only and is excluded from the component scan.
+
+```tsx
+import type { ReactNode } from "react";
+import { TeamContext } from "./src/team";
+
+export function PreviewProvider({ children }: { children: ReactNode }) {
+  return <TeamContext.Provider value={{ name: "Studio" }}>{children}</TeamContext.Provider>;
+}
+
+export function getPreviewProps({ name, file }: { name: string; file: string }) {
+  if (name === "Roster" && file === "src/ui/Roster.tsx") {
+    return { people: [{ id: 1, name: "Alex" }], store: { refresh: async () => [] } };
+  }
+  return {};
+}
+```
+
+The provider also receives `name` and `file`. Return props synchronously. Plain JSON overrides inferred values and can be edited. Runtime props such as functions, services, refs and React elements stay inside the frame and are omitted from copied JSX and saved variants. Use local fixtures and stub services. The preview still blocks outbound API calls.
+
+### Tokens and navigation
+
+Use **Grid** for color swatches or **Table** to compare light and dark values side by side. The theme selector chooses the value to inspect or copy. In **Typography**, enter your own sample to compare type styles. Return to **Components** to reopen the component you were viewing.
 
 The other tabs show the CSS variables your project sets for the whole page. Colors that run from 50 to 950 sit together as one row. **Typography** starts with your typefaces, then shows the size, weight and line height of each text style as one sample in your own font, and tokens with a dark value can be seen both ways. Choose a token to see what it links to, which file sets it, and to copy it. Tokens kept in a Tailwind config file, SCSS variables or JavaScript aren't read yet.
 
@@ -530,9 +759,9 @@ A way that wouldn't separate your components isn't listed. Parts such as `Table.
 | Next.js | Vite, only for the preview: `npm install --save-dev vite @vitejs/plugin-react`. Links, images and routing get simple stand-ins, server code is left out, and `.env` files aren't read |
 
 - **It runs your code, on your computer only.** Requests to `/api`, anything that would save, and requests to other sites are refused. Images, fonts and scripts still load.
-- **It can appear in your Threadmark dashboard.** Open a project's **Components** tab and choose **Show my components** while the command is running. The page still comes straight from your computer, so nothing is uploaded and only you see it. No other website can show it. Safari doesn't allow this, so open the printed link there instead. The tab checks ports 5199 to 5203.
+- **Connect to Threadmark Cloud.** Open a project's **Components** tab and choose **Show my components** while the command is running. The dashboard checks ports 5199 to 5203. The live preview runs locally. Cloud uses the relative source path and component name to load team feedback. Posting a comment, attaching a thread or confirming a screenshot baseline shares it with project owners and members. In Safari, use the standalone link printed in the terminal.
 - **Nothing is written in your project.** Vite's cache goes in your computer's temporary folder.
-- **Some previews are thin or wrong.** Text such as "Label" stands in for content your app works out while it runs. Components that need your app's data or a provider may show an error instead. Sizes set through CSS modules where a component is used aren't picked up.
+- **Check inferred samples.** Text such as "Label" stands in for dynamic content. Supply a fixture for application-specific data, providers or layout. Sizes set through CSS modules where a component is used aren't picked up.
 - **Edits to a component show right away.** Stop and start the command to pick up new components or new options.
 
 Options: `--root <dir>` previews another folder, `--library <folder>` picks which component folder to show first, `--port <number>` sets the port (5199, or the next one free), and `--open` opens your browser. React 18 or newer is needed.
