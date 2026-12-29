@@ -44,7 +44,7 @@ test("automatic previews prefer loaded data, native number formatting and shared
     "src/ui/history.jsx": `export function History({ result, mode }) {
       if (result.error) return <p>{result.error.message}</p>;
       const total = result.data.total.toLocaleString("en-US");
-      if (mode === "list") { return <section className="listing">{total}</section>; }
+      if (mode === "list") { return <section className="listing">{total}{result.syncError && <p>Sync failed</p>}</section>; }
       if (mode === "chart") { return <><div>{total}</div></>; }
       return null;
     }`,
@@ -58,6 +58,7 @@ test("automatic previews prefer loaded data, native number formatting and shared
   const { components } = await (await fetch(new URL("data.json", running.url))).json();
   const { start, styles } = components.find(item => item.name === "History");
   assert.equal(start.result.error, null);
+  assert.equal(start.result.syncError, false);
   assert.equal(typeof start.result.data.total, "number");
   assert.equal(start.mode, "list");
   assert.ok(styles.includes("/src/ui/layout.css"));

@@ -256,8 +256,9 @@ function shapeOf(fn, source, link) {
       if (node.type === "VariableDeclarator") declare(node, locals);
       // A missing optional warning is a valid normal state. Don't invent
       // error codes or missing-data flags merely because JSX checks them.
-      if (node.type === "LogicalExpression" && node.operator === "&&" && node.left.optional &&
-          /^(?:error|failure|missing[A-Z].*|no[A-Z].*)$/.test(node.left.property?.name)) {
+      if (node.type === "LogicalExpression" && node.operator === "&&" && isMember(node.left) &&
+          (/(?:^error$|^failure$|Error$|Failure$)/.test(node.left.property.name) ||
+           node.left.optional && /^(?:missing|no)[A-Z]/.test(node.left.property.name))) {
         const value = read(node.left, locals);
         if (value) value.optional = true;
       }

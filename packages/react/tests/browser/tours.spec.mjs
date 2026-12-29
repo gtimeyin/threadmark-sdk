@@ -126,10 +126,22 @@ test("Esc pauses the tour, and the tour waits until a later visit", async ({ pag
 });
 
 test("click steps wait for the real element, slow elements get a waiting notice, and pages change with the router", async ({ page }) => {
+  // The notice appears at 400 ms and the host supplies Templates at 900 ms.
+  // Pause the browser clock so a busy worker cannot miss this short interval.
+  const start = Date.UTC(2026, 0, 1);
+  await page.clock.install({ time: start });
   await open(page);
   await card(page).getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Invite" }).click();
+  const invite = page.getByRole("button", { name: "Invite" });
+  await expect(card(page)).toHaveAccessibleName("Bring your people in");
+  await page.clock.pauseAt(start + 60_000);
+  await invite.click();
+  await page.clock.runFor(1);
+  await expect(card(page)).toHaveCount(0);
+  await page.clock.runFor(550);
   await expect(page.getByRole("status").filter({ hasText: "Getting the next step ready…" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Templates" })).toHaveCount(0);
+  await page.clock.resume();
   await expect(card(page)).toHaveAccessibleName("Templates live here");
   await card(page).getByRole("button", { name: "Next" }).click();
 
