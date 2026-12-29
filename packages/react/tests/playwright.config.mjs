@@ -4,12 +4,14 @@ export default defineConfig({
   testDir: "./browser",
   fullyParallel: false,
   forbidOnly: true,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
   workers: 1,
-  reporter: process.env.CI
+  reporter: process.env.THREADMARK_BROWSER_REPORT
+    ? [["line"], ["json", { outputFile: process.env.THREADMARK_BROWSER_REPORT }]]
+    : process.env.CI
     ? [["line"], ["html", { outputFolder: "playwright-report", open: "never" }]]
     : "line",
-  outputDir: "test-results",
+  outputDir: process.env.THREADMARK_BROWSER_OUTPUT || "test-results",
   use: {
     browserName: "chromium",
     headless: true,

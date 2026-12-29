@@ -92,7 +92,7 @@
   },
   "scripts": {
     "build": "vite build && node scripts/copy-types.mjs && node scripts/build-overlay.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs && npm run test:browser",
+    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs && npm run test:browser",
     "test:browser": "playwright test --config tests/playwright.config.mjs",
     "pack:check": "npm pack --dry-run --json"
   },
